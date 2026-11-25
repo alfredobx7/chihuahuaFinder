@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="sv">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chihuahua eller inte?</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem;
+         background: #fdf6ec; color: #3b2a1a; text-align: center; }
+  #drop { display: block; border: 3px dashed #c98b4b; border-radius: 1rem; padding: 2rem 1rem; cursor: pointer; }
+  #drop.over, #drop:focus-within { background: #f6e3c8; }
+  img { max-width: 100%; max-height: 22rem; border-radius: .75rem; margin-top: 1rem; }
+  #answer { font-size: 1.6rem; font-weight: 700; min-height: 2.2rem; margin: 1rem 0 .5rem; }
+  button { font: inherit; padding: .6rem 1.2rem; margin: .25rem; border: 0; border-radius: .5rem;
+           background: #8a5420; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  pre { text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; padding: 1rem;
+        border-radius: .5rem; max-height: 20rem; overflow-y: auto; }
+  hr { border: 0; border-top: 1px solid #c98b4b; margin: 2rem 0; }
+</style>
+<h1>Chihuahua eller inte?</h1>
+<label id="drop">Dra hit en bild eller klicka för att välja
+  <br><br><input id="file" type="file" accept="image/*">
+</label>
+<img id="preview" alt="Vald bild" hidden>
+<p id="answer" role="status"></p>
+<div id="judge" hidden><button id="yes"></button><button id="no"></button></div>
+<p id="saved" role="status"></p>
+<hr>
+<button id="train">Träna på alla bilder</button>
+<p id="trainStatus" role="status"></p>
+<pre id="log" hidden></pre>
+<script>
+  const $ = id => document.getElementById(id);
+  const drop = $("drop"), input = $("file"), preview = $("preview"), answer = $("answer");
+  const YES = "chihuahua", NO = "inte_chihuahua";
+  let latest = 0, current = null;
+
+  async function send(url, body) {
+    try {
+      const response = await fetch(url, { method: "POST", body, headers: { "X-Chihuahua": "1" } });
+      return await response.json();
+    } catch {
+      return { error: "Något gick fel. Är app.py igång?" };
+    }
+  }
+
+  function offer(yesText, yesLabel, noText, noLabel) {
+    $("yes").textContent = yesText; $("yes").value = yesLabel;
+    $("no").textContent = noText; $("no").value = noLabel;
+    $("judge").hidden = false;
+  }
+
+  async function check(file) {
+    if (!file) return;
+    const id = ++latest;  // svar på en äldre bild ska inte skriva över ett nyare
+    current = file;
+    URL.revokeObjectURL(preview.src);
+    preview.src = URL.createObjectURL(file);
+    preview.hidden = false;
+    $("judge").hidden = true;
+    $("saved").textContent = "";
+    answer.textContent = "Tittar …";
+    const body = new FormData();
+    body.append("image", file);
+    const r = await send("/predict", body);
+    if (id !== latest) return;
+    if (r.error) {
+      answer.textContent = r.error;
+      if (r.no_model) offer("Chihuahua", YES, "Inte chihuahua", NO);
+      return;
+    }
+    const p = r.chihuahua ? r.probability : 1 - r.probability;
+    answer.textContent = (r.chihuahua ? "Chihuahua" : "Inte chihuahua") + ` (${Math.round(p * 100)} %)`;
+    offer("Rätt", r.chihuahua ? YES : NO, "Fel", r.chihuahua ? NO : YES);
+  }
+
+  async function judge(event) {
+    const id = latest, body = new FormData();
+    body.append("image", current);
+    body.append("label", event.target.value);
+    $("yes").disabled = $("no").disabled = true;
+    const r = await send("/feedback", body);
+    $("yes").disabled = $("no").disabled = false;
+    if (id === latest) $("saved").textContent = r.error || r.message;
+  }
+  $("yes").onclick = $("no").onclick = judge;
+
+  let timer;
+  async function showTraining() {
+    let s;
+    try { s = await (await fetch("/train")).json(); }
+    catch { $("trainStatus").textContent = "Får ingen kontakt med app.py."; $("train").disabled = false; return; }
+    $("train").disabled = s.running;
+    $("log").hidden = !s.log;
+    $("log").textContent = s.log;
+    $("log").scrollTop = $("log").scrollHeight;
+    if (s.running) $("trainStatus").textContent = "Tränar …";
+    else if (s.log) $("trainStatus").textContent = s.failed ? "Träningen misslyckades:" : "Träningen är klar!";
+    clearTimeout(timer);
+    if (s.running) timer = setTimeout(showTraining, 1000);
+  }
+  $("train").onclick = async () => {
+    $("train").disabled = true;
+    const r = await send("/train");
+    await showTraining();
+    if (r.error) $("trainStatus").textContent = r.error;
+  };
+  showTraining();
+
+  input.onchange = async () => { await check(input.files[0]); input.value = ""; };
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); check(e.dataTransfer.files[0]); };
+</script>
+</html>
