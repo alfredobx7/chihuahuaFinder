@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Training monitor</title>
+<link rel="stylesheet" href="/static/monitor.css">
+<main>
+  <h1>Training monitor</h1>
+  <p id="status" class="live" role="status" hidden></p>
+
+  <section id="publish">
+    <h2>Train and publish</h2>
+    <p id="publicNow"></p>
+    <button id="trainButton" class="action">Train on all images</button>
+    <button id="publishButton" class="action" hidden></button>
+    <p id="publishNote" role="status"></p>
+  </section>
+
+  <div id="tiles" class="tiles"></div>
+  <p id="note" class="soft"></p>
+
+  <section><h2>Result run by run</h2><p class="soft">Numbers match the table. Failed and running runs are left out.</p><div id="overTime"></div></section>
+  <section><h2>All runs</h2><p class="soft">Choose a run to see its details below.</p><div class="scroll"><table id="runs"></table></div></section>
+
+  <h2 id="picked"></h2>
+  <section><h3>Data used</h3><ul id="data"></ul></section>
+  <div class="pair">
+    <section><h3>Loss per epoch, training images (lower is better)</h3><div id="loss"></div></section>
+    <section><h3>Result on the test images after each epoch</h3><div id="perEpoch"></div></section>
+  </div>
+  <section><h3>What was adjusted</h3><div id="weights"></div></section>
+  <section><h3>Wrongly guessed test images</h3><div id="wrong"></div></section>
+  <section><details><summary>Full log</summary><pre id="log"></pre></details></section>
+</main>
+<div id="tip" hidden></div>
+<script src="/static/monitor.js"></script>
+</html>

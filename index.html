@@ -15,6 +15,12 @@
   button:disabled { opacity: .5; cursor: default; }
   pre { text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; padding: 1rem;
         border-radius: .5rem; max-height: 20rem; overflow-y: auto; }
+  progress { width: 100%; }
+  details { text-align: left; background: #fff; border-radius: .5rem; padding: .75rem 1rem; margin: .5rem 0; }
+  summary { cursor: pointer; }
+  .wrong { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .wrong figure { margin: 0; width: 9rem; font-size: .8rem; overflow-wrap: anywhere; }
+  .wrong img { width: 100%; height: 7rem; object-fit: cover; margin: 0; }
   hr { border: 0; border-top: 1px solid #c98b4b; margin: 2rem 0; }
 </style>
 <h1>Chihuahua eller inte?</h1>
@@ -27,8 +33,12 @@
 <p id="saved" role="status"></p>
 <hr>
 <button id="train">Träna på alla bilder</button>
+<p id="images"></p>
 <p id="trainStatus" role="status"></p>
+<progress id="progress" hidden></progress>
 <pre id="log" hidden></pre>
+<h2>Historik</h2>
+<div id="history"></div>
 <script>
   const $ = id => document.getElementById(id);
   const drop = $("drop"), input = $("file"), preview = $("preview"), answer = $("answer");
@@ -82,10 +92,56 @@
     const r = await send("/feedback", body);
     $("yes").disabled = $("no").disabled = false;
     if (id === latest) $("saved").textContent = r.error || r.message;
+    if (!wasRunning) showHistory();
   }
   $("yes").onclick = $("no").onclick = judge;
 
-  let timer;
+  // Bygger ett element. Text läggs in som text, aldrig som HTML.
+  function el(tag, text, ...children) {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    node.append(...children);
+    return node;
+  }
+  const percent = (a, b) => b ? `${a}/${b} (${Math.round(100 * a / b)} %)` : "–";
+
+  function showRun(run) {
+    const when = new Date(run.time).toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "short" });
+    if (run.error) return el("details", "", el("summary", `${when} – misslyckades: ${run.error}`), el("pre", run.log));
+    const box = el("details", "", el("summary",
+      `${when} – hittade ${percent(run.found, run.real)}, korrekta ja ${percent(run.found, run.yes)}, ` +
+      `${run.images.chihuahua + run.images.inte_chihuahua} bilder`));
+    box.append(
+      el("p", `Bilder: ${run.images.chihuahua} chihuahua, ${run.images.inte_chihuahua} inte chihuahua. ` +
+        `Tränade på ${run.trained}, testade på ${run.tested}.`),
+      el("p", `Rätt totalt: ${percent(run.right, run.tested)}` + (run.seconds == null ? "" : `. Tid: ${run.seconds} s.`)),
+      el("p", "Fel per varv: " + run.losses.map(x => x.toFixed(3)).join(" → ")),
+      el("h3", `Felgissade testbilder: ${run.wrong.length}`));
+    const gallery = el("div");
+    gallery.className = "wrong";
+    for (const w of run.wrong) {
+      const img = el("img");
+      img.loading = "lazy";
+      img.alt = w.file;
+      img.src = "/image/" + w.file.split("/").map(encodeURIComponent).join("/");
+      gallery.append(el("figure", "", img, el("figcaption", `${w.file} – gissade chihuahua ${Math.round(w.score * 100)} %`)));
+    }
+    box.append(gallery, el("details", "", el("summary", "Hela loggen"), el("pre", run.log)));
+    return box;
+  }
+
+  async function showHistory() {
+    try {
+      const h = await (await fetch("/history")).json();
+      $("images").textContent = `Bilder i mapparna nu: ${h.images.chihuahua} chihuahua, ${h.images.inte_chihuahua} inte chihuahua`;
+      $("history").replaceChildren(...(h.runs.length ? h.runs.map(showRun) : [el("p", "Ingen träning än.")]));
+      if (h.runs.length) $("history").firstElementChild.open = true;
+    } catch {
+      $("history").textContent = "Kunde inte läsa historiken. Starta om app.py.";
+    }
+  }
+
+  let timer, wasRunning = true;
   async function showTraining() {
     let s;
     try { s = await (await fetch("/train")).json(); }
@@ -96,6 +152,13 @@
     $("log").scrollTop = $("log").scrollHeight;
     if (s.running) $("trainStatus").textContent = "Tränar …";
     else if (s.log) $("trainStatus").textContent = s.failed ? "Träningen misslyckades:" : "Träningen är klar!";
+    const lap = [...s.log.matchAll(/Varv (\d+)\/(\d+)/g)].pop();
+    $("progress").hidden = !s.running;
+    if (lap) { $("progress").max = lap[2]; $("progress").value = lap[1]; }
+    else $("progress").removeAttribute("value");
+    if (s.running) $("trainStatus").textContent = lap ? `Tränar … varv ${lap[1]} av ${lap[2]}` : "Läser bilder …";
+    if (wasRunning && !s.running) showHistory();
+    wasRunning = s.running;
     clearTimeout(timer);
     if (s.running) timer = setTimeout(showTraining, 1000);
   }
@@ -107,6 +170,7 @@
   };
   showTraining();
 
+  // Töms efteråt, annars händer inget när samma bild väljs igen.
   input.onchange = async () => { await check(input.files[0]); input.value = ""; };
   drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
   drop.ondragleave = () => drop.classList.remove("over");

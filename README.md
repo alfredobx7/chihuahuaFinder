@@ -24,6 +24,10 @@ skipped; the same file in both folders stops the training.
 
 ## Train
 
+Images in `data/chihuahua/train_only/` and `data/inte_chihuahua/train_only/` are used for training
+only, never for the test. Put images there that the base network may already have seen (ImageNet,
+Stanford Dogs), so the test result stays honest.
+
 ```powershell
 .\.venv\Scripts\python.exe train.py
 ```
@@ -48,5 +52,56 @@ confidence, not a guarantee.
 2. After 10–20 new pictures, click **Träna på alla bilder** (train on all pictures).
    Training restarts from the pretrained network and uses every picture, old and new.
 
+Every training is saved in `history.jsonl` and shown under **Historik**: result,
+number of pictures, error per round, wrongly guessed test pictures and the full log.
+
 Without a model yet, the page asks what the picture is instead. Judged pictures
 become part of the project, so they follow along if you commit `data/`.
+
+## Sort a dataset by file name
+
+If the file names already say the breed (`chihuahua_166.jpg`, `Ragdoll_145.jpg`), for
+example in [Oxford-IIIT Pet](https://www.robots.ox.ac.uk/~vgg/data/pets/) (CC BY-SA 4.0,
+photo copyright stays with the owners):
+
+```powershell
+.\.venv\Scripts\python.exe sort_images.py "$HOME\Downloads\images.tar.gz" --per-breed 6
+```
+
+Chihuahuas are copied to `data/chihuahua`, every other breed to `data/inte_chihuahua`.
+`--per-breed` limits the other breeds so the folders stay balanced; leave it out to copy
+everything. Names that do not match `breed_number` are skipped.
+
+## Public page
+
+A separate page for visitors (`public.html`, `static/public.css`). It only answers; it has no training, no
+history and saves no photos.
+
+```powershell
+.\.venv\Scripts\python.exe public_app.py
+```
+
+It uses `published.pt`, a locked copy of the model. Training never changes it: train with **Train on all images** or **T**, and click **Publish** on the training
+monitor (http://127.0.0.1:5000/monitor) or press **P** in `terminal.py` to publish the latest finished run (it shows the result first and asks Y/N).
+The model before it is kept as `published.previous.pt`.
+
+Open http://127.0.0.1:8000. It runs on waitress, a real web server; at most two photos are
+checked at a time. `app.py` is the private training page: never put it online.
+
+## Secret link
+
+Every page of `app.py` needs a random key, created on first start in `monitor.key` (never in
+Git). `app.py` prints the link: open it once, and the browser remembers the key. Without it,
+every page answers "not found". New key: delete `monitor.key` and restart `app.py`; the old
+link stops working.
+
+## Terminal dashboard
+
+Shows every run, results over time, errors, weight changes and logs, and follows a
+training while it runs. Everything comes from `history.jsonl` and `progress.json`.
+
+```powershell
+.\.venv\Scripts\python.exe terminal.py
+```
+
+The same values are on the web page http://127.0.0.1:5000/monitor while `app.py` runs.

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chihuahua Check</title>
+<meta name="description" content="Add a photo of a dog and find out if it is a chihuahua.">
+<meta name="theme-color" content="#F7F5E9">
+<link rel="icon" type="image/svg+xml" href="static/paw.svg">
+<link rel="stylesheet" href="static/public.css">
+<main>
+  <header>
+    <img class="logo" src="static/paw.svg" alt="" width="48" height="48">
+    <div>
+    <h1>Chihuahua Check</h1>
+    <p class="soft">Add a photo of a dog and find out if it is a chihuahua.</p>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section class="card half">
+      <h2>Your photo</h2>
+      <label id="drop">
+        <img id="preview" alt="Your photo" hidden>
+        <span id="upload"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></span>
+        <span id="hint">Drag a photo here, or</span>
+        <span id="choose" class="button">Choose a photo</span>
+        <input id="file" type="file" accept="image/jpeg,image/png,image/webp,image/bmp">
+        <span class="soft">JPG, PNG, WebP or BMP, up to 15 MB</span>
+      </label>
+    </section>
+
+    <section id="resultCard" class="card half">
+      <h2>Result</h2>
+      <div id="result">
+        <div role="status" aria-atomic="true">
+          <p id="answer">Waiting for a photo</p>
+          <p id="detail" class="soft">The answer shows up here.</p>
+        </div>
+        <div id="spinner" hidden></div>
+        <div id="scale" hidden>
+          <div class="row"><span>Chihuahua score</span><strong id="score"></strong></div>
+          <progress id="bar" max="100" value="0" aria-label="Chihuahua score"></progress>
+          <div class="row soft"><span>0% Other</span><span>100% Chihuahua</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card tile"><p class="soft">Checked</p><strong id="total">0</strong></section>
+    <section class="card tile"><p class="soft">Chihuahuas</p><strong id="yes">0</strong></section>
+    <section class="card tile"><p class="soft">Others</p><strong id="no">0</strong></section>
+
+    <section class="card wide">
+      <h2>Recent photos</h2>
+      <p id="empty" class="soft">Photos you check appear here until you close the page.</p>
+      <ul id="recent"></ul>
+    </section>
+  </div>
+
+  <footer class="soft">Made for fun. The answer is a guess by a small AI model and can be wrong. Photos are sent to our server to be checked and are not saved.</footer>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const drop = $("drop"), count = { total: 0, yes: 0, no: 0 };
+  let latest = 0;
+
+  function show(answer, detail, yes = false) {
+    $("spinner").hidden = answer !== "Looking…";
+    $("answer").textContent = answer;
+    $("answer").classList.toggle("yes", yes);
+    $("detail").textContent = detail;
+  }
+
+  function remember(url, label) {
+    const img = new Image(), item = document.createElement("li");
+    img.src = url;
+    img.alt = "";
+    item.append(img, label);
+    $("recent").prepend(item);
+    $("empty").hidden = true;
+    if ($("recent").children.length > 12) {
+      URL.revokeObjectURL($("recent").lastChild.firstChild.src);
+      $("recent").lastChild.remove();
+    }
+  }
+
+  async function check(file) {
+    if (!file) return;
+    const id = ++latest, url = URL.createObjectURL(file);
+    $("preview").src = url;
+    $("preview").hidden = false;
+    $("upload").hidden = $("hint").hidden = true;
+    $("choose").textContent = "Choose another photo";
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    $("resultCard").scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" });
+    $("scale").hidden = true;
+    show("Looking…", "Checking your photo.");
+    let r;
+    if (file.size > 15 * 1024 * 1024) r = { error: "That photo is too large. The limit is 15 MB." };
+    else try {
+      const body = new FormData();
+      body.append("image", file);
+      // Relative address, so the page also works when hosted below a folder.
+      r = await (await fetch("predict", { method: "POST", body })).json();
+    } catch {
+      r = { error: "No answer from the server. Please try again." };
+    }
+    if (!r.error) {
+      const percent = Math.round((r.chihuahua ? r.probability : 1 - r.probability) * 100);
+      const label = r.chihuahua ? "Chihuahua" : "Not a chihuahua";
+      count.total++;
+      count[r.chihuahua ? "yes" : "no"]++;
+      for (const key in count) $(key).textContent = count[key];
+      remember(url, `${label}, ${percent}%`);
+      if (id !== latest) return;  // a newer photo is already being checked
+      show(label, `The model is ${percent}% sure.`, r.chihuahua);
+      const score = Math.round(r.probability * 100);
+      $("score").textContent = score + "%";
+      $("scale").hidden = false;
+      $("bar").value = score;
+    } else {
+      if (id === latest) show("That did not work", r.error);
+      else URL.revokeObjectURL(url);
+    }
+  }
+
+  // A file the browser cannot show should not leave a broken image behind.
+  $("preview").onerror = () => { $("preview").hidden = true; $("upload").hidden = false; };
+  // Emptied afterwards, otherwise choosing the same photo again does nothing.
+  $("file").onchange = e => { check(e.target.files[0]); e.target.value = ""; };
+  document.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+  document.ondragleave = e => { if (!e.relatedTarget) drop.classList.remove("over"); };
+  document.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); check(e.dataTransfer.files[0]); };
+</script>
+</html>

@@ -2,3 +2,9 @@
 __pycache__/
 train.log
 *.tmp
+data/*/*
+!data/*/.gitkeep
+progress.json
+monitor.key
+.claude/skills/ui-ux-pro-max/
+.claude/skills/LICENSE-ui-ux-pro-max
