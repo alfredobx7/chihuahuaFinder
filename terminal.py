@@ -171,7 +171,42 @@ def publish(runs, root=ROOT):
     record = {"time": datetime.now().astimezone().isoformat(timespec="seconds"), "run": run["time"],
               "metrics": metrics(run)}
     (root / RECORD_NAME).write_text(json.dumps(record), encoding="utf-8")
+    try:
+        export_dashboard(root)
+    except Exception:
+        pass  # modellen är redan publicerad; en kopia som inte gick att skriva får inte ändra det
     return runs.index(run) + 1
+
+
+def dashboard_data(root=ROOT):
+    """Det som /monitor visar. Räknas här, så sidan, terminalen och Vercel-kopian aldrig skiljer sig."""
+    runs = load(root)
+    for run in runs:
+        for result in [run] * finished(run) + run.get("epochs", []):
+            result["metrics"] = metrics(result)
+    record = published(root)
+    return {"runs": runs, "goal": GOAL, "published": record and {**record, "number": number_of(runs, record)},
+            "status": ANSI.sub("", " ".join(status(runs[-1], 0)[:1])) if runs else ""}
+
+
+def export_dashboard(root=ROOT):
+    """Skriver en kopia av /monitor till dashboard/, som Vercel visar. Bara läsning, inga knappar."""
+    out = root / "dashboard"
+    out.mkdir(exist_ok=True)
+    data = dashboard_data(root)
+    data.update(status="", exported=datetime.now().astimezone().isoformat(timespec="seconds"))
+    for run in data["runs"]:
+        if run.get("log"):
+            # Sökvägar på datorn visar användarnamnet och hör inte hemma på en publik sida.
+            # Felmeddelanden från Pillow skriver sökvägen med dubbla snedstreck, så båda formerna tas bort.
+            for form in (str(root), str(root).replace("\\", "\\\\")):
+                run["log"] = run["log"].replace(form, "")
+    page = (root / "monitor.html").read_text(encoding="utf-8")
+    page = page.replace('href="/static/monitor.css"', 'href="monitor.css"').replace('src="/static/monitor.js"', 'src="monitor.js"')
+    (out / "index.html").write_text(page, encoding="utf-8", newline="\n")
+    for name in ("monitor.css", "monitor.js"):
+        shutil.copyfile(root / "static" / name, out / name)
+    (out / "data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
 def number_of(runs, record):
@@ -539,7 +574,10 @@ def interactive():
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    if "--once" in sys.argv or not sys.stdout.isatty():
+    if "--export" in sys.argv:
+        export_dashboard()
+        print("Wrote dashboard/. Commit and push it to update Vercel.")
+    elif "--once" in sys.argv or not sys.stdout.isatty():
         runs, width = load(), shutil.get_terminal_size((110, 40)).columns
         for tab in range(len(TABS)):
             for line in screen(runs, len(runs) - 1, tab, width):

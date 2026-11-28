@@ -176,15 +176,7 @@ def monitor():
 
 @app.get("/monitor/data")
 def monitor_data():
-    """Samma körningar och samma beräkningar som i terminal.py."""
-    runs = terminal.load()
-    # Räknas här och inte i webbläsaren, så sidan och terminalen aldrig visar olika siffror.
-    for run in runs:
-        for result in [run] * terminal.finished(run) + run.get("epochs", []):
-            result["metrics"] = terminal.metrics(result)
-    record = terminal.published()
-    return jsonify(runs=runs, goal=terminal.GOAL, published=record and {**record, "number": terminal.number_of(runs, record)},
-                   status=terminal.ANSI.sub("", " ".join(terminal.status(runs[-1], 0)[:1])) if runs else "")
+    return jsonify(terminal.dashboard_data())
 
 
 @app.post("/publish")

@@ -245,6 +245,11 @@ def main():
             progress.unlink(missing_ok=True)
         except OSError:
             pass
+        try:
+            import terminal  # här, så att ett fel i kopian aldrig kan stoppa själva träningen
+            terminal.export_dashboard(args.out.parent)
+        except Exception as e:
+            print(f"Kunde inte uppdatera dashboard/: {e}")
 
 
 def run(args, entry, save_progress):

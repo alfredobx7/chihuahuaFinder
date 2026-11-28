@@ -1,6 +1,8 @@
 // Shows /monitor/data. Nothing is estimated here: missing values are shown as "not saved".
 const $ = id => document.getElementById(id);
 const MISSING = "Not saved for this run. Measured from the next training.";
+// On the training computer the page asks app.py; the copy on Vercel reads the exported file.
+const STATIC = !location.pathname.startsWith("/monitor");
 let data, chosen = null, shown = "";
 
 // textContent, never innerHTML: file names come from downloaded images.
@@ -184,6 +186,10 @@ function detail(run, index) {
   if (wrong) {
     const far = w => Math.abs(w.score - (w.file.startsWith("chihuahua/") ? 1 : 0));
     for (const w of [...wrong].sort((a, b) => far(b) - far(a))) {
+      if (STATIC) {  // the images stay on the training computer
+        photos.append(el("figure", null, el("figcaption", `${w.file.split("/").pop()}: guessed ${(100 * w.score).toFixed(1)}% chihuahua`)));
+        continue;
+      }
       const img = el("img");
       img.loading = "lazy"; img.alt = "";
       img.src = "/image/" + w.file.split("/").map(encodeURIComponent).join("/");
@@ -206,7 +212,12 @@ async function post(url) {
 }
 
 function publishPanel() {
+  if (STATIC) {
+    $("trainButton").hidden = $("publishButton").hidden = true;
+    $("publishNote").textContent = `Read-only copy, updated ${when({ time: data.exported })}. Train and publish on the training computer.`;
+  }
   const ready = data.runs.filter(done), run = ready.at(-1), now = data.published;
+  if (STATIC) return;
   const train = $("trainButton");
   train.disabled = running();
   train.title = running() ? "A training is running." : "";
@@ -249,7 +260,7 @@ function draw() {
 
 async function refresh() {
   try {
-    const text = await (await fetch("/monitor/data")).text();
+    const text = await (await fetch(STATIC ? "data.json" : "/monitor/data")).text();
     if (text !== shown) {
       data = JSON.parse(text);
       // Only the status line changes between batches; keep the rest still while reading.

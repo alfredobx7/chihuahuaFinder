@@ -88,6 +88,15 @@ The model before it is kept as `published.previous.pt`.
 Open http://127.0.0.1:8000. It runs on waitress, a real web server; at most two photos are
 checked at a time. `app.py` is the private training page: never put it online.
 
+## Dashboard on Vercel
+
+`dashboard/` is a read-only copy of the training monitor: results, charts, errors and logs, but
+no buttons and no images. It is updated after every training and every publish (or with
+`python terminal.py --export`). Commit and push `dashboard/` to update Vercel.
+
+Vercel settings: **Root Directory** `dashboard`, **Framework Preset** `Other`, no build command.
+The copy has no key: anyone with the Vercel address can read it.
+
 ## Secret link
 
 Every page of `app.py` needs a random key, created on first start in `monitor.key` (never in

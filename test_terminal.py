@@ -1,5 +1,6 @@
 """Kör: python test_terminal.py"""
 import json
+import os
 import tempfile
 import time
 from pathlib import Path
@@ -86,6 +87,19 @@ with tempfile.TemporaryDirectory() as d:
     (d / t.MODEL_NAME).write_bytes(b"m")
     assert client.post("/publish", headers={"X-Chihuahua": "1"}).json["message"].startswith("Published run 1")
     t.load, t.publish = old_load, old_publish
+# Kopian för Vercel: samma siffror, inga sökvägar med användarnamn.
+with tempfile.TemporaryDirectory() as d:
+    d = Path(d)
+    (d / "static").mkdir()
+    for name in ("monitor.css", "monitor.js"):
+        (d / "static" / name).write_text("x")
+    (d / "monitor.html").write_text('<link href="/static/monitor.css"><script src="/static/monitor.js"></script>')
+    (d / "history.jsonl").write_text(json.dumps({**OLD, "log": f"Fel: {d}{os.sep}data{os.sep}a.jpg " + repr(str(d))}) + "\n")
+    t.export_dashboard(d)
+    out = json.loads((d / "dashboard/data.json").read_text(encoding="utf-8"))
+    assert out["runs"][0]["metrics"]["found"] == 75 and "Temp" not in out["runs"][0]["log"]
+    assert 'href="monitor.css"' in (d / "dashboard/index.html").read_text()
+
 # Spärren gäller från första stund, innan train.py själv har hunnit skriva något.
 import subprocess
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
