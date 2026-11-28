@@ -34,29 +34,7 @@ Stanford Dogs), so the test result stays honest.
 
 The first run downloads about 10 MB of pretrained weights. About 20% of the
 pictures are kept out of training and used to measure the result.
-The model is saved as `chihuahua.pt`.
-
-## Test a picture
-
-```powershell
-.\.venv\Scripts\python.exe app.py
-```
-
-Open http://127.0.0.1:5000 and add a picture. The percentage is the model's own
-confidence, not a guarantee.
-
-## Teach it from the web page
-
-1. Add a picture and click **Rätt** (right) or **Fel** (wrong). The picture is
-   saved in the matching `data/` folder. Clicking again changes your answer.
-2. After 10–20 new pictures, click **Träna på alla bilder** (train on all pictures).
-   Training restarts from the pretrained network and uses every picture, old and new.
-
-Every training is saved in `history.jsonl` and shown under **Historik**: result,
-number of pictures, error per round, wrongly guessed test pictures and the full log.
-
-Without a model yet, the page asks what the picture is instead. Judged pictures
-become part of the project, so they follow along if you commit `data/`.
+The model is saved as `chihuahua.pt`. Every run is saved in `history.jsonl`.
 
 ## Sort a dataset by file name
 

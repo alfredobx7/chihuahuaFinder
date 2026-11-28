@@ -1,4 +1,4 @@
-"""Tester för uppdelning, bildkontroll, rätt/fel-sparning och sortering. Kör: python test_core.py"""
+"""Tester för uppdelning, bildkontroll, träningsdashboarden och sortering. Kör: python test_core.py"""
 import io
 import json
 import random
@@ -62,11 +62,11 @@ try:
 except SystemExit:
     pass
 
-# Rätt/fel-sparningen.
-app.DATA, app.PROGRESS_FILE = tmp / "web", tmp / "progress.json"
+# Träningsdashboarden.
+app.PROGRESS_FILE = tmp / "progress.json"
 client, H = app.app.test_client(), {"X-Chihuahua": "1"}
 # Utan nyckel finns ingenting, inte ens sidan.
-for path in ("/", "/monitor", "/monitor/data", "/history", "/train", "/image/chihuahua/a.jpg", "/static/monitor.js"):
+for path in ("/", "/monitor", "/monitor/data", "/image/chihuahua/a.jpg", "/static/monitor.js"):
     assert client.get(path).status_code == 404, path
 assert client.get("/monitor?key=fel").status_code == 404
 assert client.post("/train", headers=H).status_code == 404
@@ -74,27 +74,14 @@ assert client.post("/train", headers=H).status_code == 404
 first = client.get("/monitor?key=" + app.KEY)
 assert first.status_code == 200 and "HttpOnly" in first.headers["Set-Cookie"] and "SameSite=Strict" in first.headers["Set-Cookie"]
 assert client.get("/monitor/data").status_code == 200 and first.headers["Referrer-Policy"] == "no-referrer"
+assert client.get("/").headers["Location"] == "/monitor"
 assert app.secret_key() == app.KEY  # en befintlig nyckel skrivs aldrig över
-
-
-def judge(content, label):
-    return client.post("/feedback", data={"image": (io.BytesIO(content), "a"), "label": label}, headers=H)
-
-
-img = picture((5, 6, 7))
-assert client.post("/feedback", data={"label": "chihuahua"}).status_code == 403  # utan rubriken
-assert judge(img, "../x").status_code == 400 and judge(b"nej", "chihuahua").status_code == 400
-assert judge(picture((0, 0, 0), "GIF"), "chihuahua").status_code == 400
-assert judge(img, "chihuahua").status_code == judge(img, "chihuahua").status_code == 200
-assert len(list(app.DATA.rglob("web-*"))) == 1  # två klick, en fil
+assert client.post("/train").status_code == 403  # utan rubriken
 app.PROGRESS_FILE.write_text(json.dumps({"updated": time.time()}))
-assert judge(img, "inte_chihuahua").status_code == 409  # flyttas inte under träning
 assert client.post("/train", headers=H).status_code == 409  # ingen andra träning
 app.PROGRESS_FILE.unlink()
-assert judge(img, "inte_chihuahua").status_code == 200
-assert [p.parent.name for p in app.DATA.rglob("web-*")] == ["inte_chihuahua"]
-(app.DATA / "chihuahua/egen.jpg").write_bytes(picture((8, 8, 8)))
-assert judge(picture((8, 8, 8)), "inte_chihuahua").status_code == 409  # egen bild flyttas aldrig
+for gone in ("/predict", "/feedback"):
+    assert client.post(gone, headers=H).status_code in (404, 405), gone  # gamla sidan är borta
 
 # Sorteringen: facit ur namnet, och samma namn två gånger stoppar.
 chosen = sort_images.choose(["chihuahua_1.jpg", "Sphynx_2.jpg", "IMG.jpg", "pug_3.png"], None)
