@@ -1,7 +1,3 @@
-"""Publik sida: bara bild in, svar ut. Ingen träning och inga sparade bilder.
-
-Kör: python public_app.py och öppna http://127.0.0.1:8000
-"""
 import io
 import threading
 
@@ -10,23 +6,17 @@ from PIL import Image
 
 from model.network import ROOT, load_image, load_model, predict
 
-# Den låsta modellen. Ändras bara när någon trycker P i terminal.py, aldrig av en träning.
 MODEL_FILE = ROOT / "published.pt"
 
-# En liten fil kan packas upp till en enorm bild. Pillow vägrar över dubbla gränsen,
-# alltså 32 miljoner pixlar: nog för 24 MP mobilfoton.
 Image.MAX_IMAGE_PIXELS = 16_000_000
-# Högst två bilder packas upp samtidigt, så många besökare inte kan fylla minnet.
 working = threading.BoundedSemaphore(2)
 
-# Egen app i stället för en inloggning i app.py: det som inte finns här kan inte nås utifrån.
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 15 * 1024 * 1024
 cache = {}
 
 
 def current_model():
-    """Laddar modellen, och laddar om den när den tränats om."""
     changed = MODEL_FILE.stat().st_mtime
     if cache.get("changed") != changed:
         cache.update(net=load_model(MODEL_FILE), changed=changed)
@@ -63,5 +53,5 @@ def too_large(_):
 
 
 if __name__ == "__main__":
-    from waitress import serve  # Flasks egen server är bara gjord för utveckling
+    from waitress import serve
     serve(app, host="127.0.0.1", port=8000, threads=4)

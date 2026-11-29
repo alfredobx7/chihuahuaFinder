@@ -1,11 +1,8 @@
-// Shows /monitor/data. Nothing is estimated here: missing values are shown as "not saved".
 const $ = id => document.getElementById(id);
 const MISSING = "Not saved for this run. Measured from the next training.";
-// On the training computer the page asks app.py; the copy on Vercel reads the exported file.
 const STATIC = !location.pathname.startsWith("/monitor");
 let data, chosen = null, shown = "";
 
-// textContent, never innerHTML: file names come from downloaded images.
 function el(tag, text, ...children) {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
@@ -35,7 +32,6 @@ function shape(i, x, y) {
            : svg("circle", { cx: x, cy: y, r: 5, class: "mark s0" });
 }
 
-// Even steps from 0 to just above the highest value: [step, number of steps].
 function scale(top) {
   if (!(top > 0)) return [1, 1];
   const base = 10 ** Math.floor(Math.log10(top));
@@ -43,11 +39,9 @@ function scale(top) {
   return [step, Math.max(1, Math.ceil(top / step - 1e-9))];
 }
 
-// series: [[name, values]], at most two. Marks are measured values; lines only connect them.
 function chart(box, series, percent, xName, labels) {
   const all = series.flatMap(s => s[1]).filter(v => v != null);
   if (!all.length) return box.replaceChildren(el("p", MISSING));
-  // One unit is one pixel, so text and marks keep the same size in every chart.
   const W = Math.max(280, box.clientWidth), H = 340, L = 56, R = 14, T = 20, B = 34, n = series[0][1].length;
   labels = labels || series[0][1].map((_, i) => String(i + 1));
   const [step, steps] = percent ? [10, 10] : scale(Math.max(...all));
@@ -75,7 +69,6 @@ function chart(box, series, percent, xName, labels) {
       if (y == null) return;
       root.append(shape(s, X(i), Y(y)));
       if (n > 13) return;
-      // The higher of two values gets its label above, the lower one below.
       const other = series[1 - s]?.[1][i], above = other == null || y > other || (y === other && s === 0);
       const t = svg("text", { x: X(i), y: Y(y) + (above ? -9 : 19), "text-anchor": "middle", class: "value" });
       t.textContent = percent ? y.toFixed(1) : y.toFixed(3);
@@ -140,7 +133,6 @@ function overview() {
     return tile;
   }) : [el("p", "No finished training yet.")]));
   $("note").textContent = last ? `Latest finished run. Goal: at least ${data.goal}% on the first two. The test images change when images are added, so differences between runs are not only due to the model.` : "";
-  // Same numbers as in the table, also when a failed run sits in between.
   const numbers = data.runs.map((r, i) => done(r) ? String(i + 1) : null).filter(Boolean);
   if (ready.length) chart($("overTime"), pair(ready), true, "Run", numbers);
   else $("overTime").replaceChildren(el("p", "No finished training yet."));
@@ -186,7 +178,7 @@ function detail(run, index) {
   if (wrong) {
     const far = w => Math.abs(w.score - (w.file.startsWith("chihuahua/") ? 1 : 0));
     for (const w of [...wrong].sort((a, b) => far(b) - far(a))) {
-      if (STATIC) {  // the images stay on the training computer
+      if (STATIC) {
         photos.append(el("figure", null, el("figcaption", `${w.file.split("/").pop()}: guessed ${(100 * w.score).toFixed(1)}% chihuahua`)));
         continue;
       }
@@ -200,7 +192,6 @@ function detail(run, index) {
   $("log").textContent = run.log || "The full log is saved when the run is finished.";
 }
 
-// "Stopped?" is also a status, but then nothing runs and a new training is allowed.
 const running = () => data.status.startsWith("Training");
 
 async function post(url) {
@@ -246,7 +237,7 @@ function publishPanel() {
     button.disabled = true;
     const r = await post("/publish");
     $("publishNote").textContent = r.error || r.message;
-    shown = ""; refresh.key = null;  // read again at once, so the page shows what is published
+    shown = ""; refresh.key = null;
   };
 }
 
@@ -263,12 +254,11 @@ async function refresh() {
     const text = await (await fetch(STATIC ? "data.json" : "/monitor/data")).text();
     if (text !== shown) {
       data = JSON.parse(text);
-      // Only the status line changes between batches; keep the rest still while reading.
       const key = JSON.stringify([data.published?.time, data.runs.map(r => [r.time, r.losses?.length, r.epochs?.length, done(r), r.error])]);
       if (key !== refresh.key) { draw(); refresh.key = key; }
       $("status").hidden = !data.status;
       $("status").textContent = data.status;
-      publishPanel();  // a training that starts or ends turns the button off or on
+      publishPanel();
       shown = text;
     }
   } catch {
@@ -278,8 +268,6 @@ async function refresh() {
   }
   setTimeout(refresh, 2000);
 }
-// Charts are drawn in pixels, so redraw when the width changes, also from 0 when the page
-// was opened in a hidden tab.
 let drawnWidth;
 new ResizeObserver(([entry]) => {
   const width = Math.round(entry.contentRect.width);

@@ -17,7 +17,6 @@ def picture(color, fmt="JPEG"):
 
 tmp = Path(tempfile.mkdtemp())
 
-# Uppdelningen: samma hund på en sida, ungefär 20 % till test, båda klasserna i båda delarna.
 P = Path
 assert train.group_of(P("bella__1.jpg")) == train.group_of(P("Bella__22.png")) == "bella"
 assert train.group_of(P("n02085620_1.jpg")) != train.group_of(P("n02085620_2.jpg"))
@@ -29,13 +28,11 @@ for seed in range(20):
     assert not groups(tr) & groups(te) and len(tr) + len(te) == 200
     assert {label for _, label in te} == {0, 1} and 15 <= len(te) <= 40
 
-# Bilder i train_only hamnar aldrig i testet, och räknas inte in i testets 20 %.
 extra = {k: v + [P(f"{k}/train_only/s{i}.jpg") for i in range(500)] for k, v in found.items()}
 for seed in range(5):
     tr, te = train.split(extra, random.Random(seed))
     assert not any("train_only" in p.parts for p, _ in te) and 15 <= len(te) <= 40 and len(tr) + len(te) == 1200
 
-# Inläsningen: kopior hoppas över, samma bild i båda mapparna stoppar, EPS öppnas aldrig.
 data = tmp / "data"
 for name in train.CLASSES:
     (data / name).mkdir(parents=True)

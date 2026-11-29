@@ -1,4 +1,3 @@
-"""Kör: python test_terminal.py"""
 import json
 import os
 import tempfile
@@ -18,7 +17,7 @@ LIVE = {"time": "2026-01-04T10:00:00+01:00", "now": {"reading": True}, "updated"
 
 m = t.metrics(OLD)
 assert (m["found"], m["correct"], m["right"], m["missed"], m["false_yes"]) == (75, 50, 50, 1, 3)
-assert t.metrics(NEW)["correct"] is None  # inga ja-svar: inget att dela med
+assert t.metrics(NEW)["correct"] is None
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)
     assert t.load(d) == []
@@ -26,7 +25,7 @@ with tempfile.TemporaryDirectory() as d:
     (d / "progress.json").write_text(json.dumps(LIVE), encoding="utf-8")
     assert [r["time"] for r in t.load(d)] == [OLD["time"], FAILED["time"], LIVE["time"]]
     (d / "progress.json").write_text(json.dumps({**LIVE, "time": OLD["time"]}), encoding="utf-8")
-    assert len(t.load(d)) == 2  # en färdig träning visas inte två gånger
+    assert len(t.load(d)) == 2
 for top in (0.003, 0.024, 0.277, 1, 9.9, 12.2, 350):
     step, steps = t.scale(top)
     assert step * steps >= top - 1e-9 and 1 <= steps <= 10
@@ -38,19 +37,18 @@ for width, height in ((40, 12), (80, 24), (200, 60)):
         for tab in range(len(t.TABS)):
             lines, _ = t.frame(runs, pick, tab, 999, width, height)
             assert len(lines) <= height and all(len(t.ANSI.sub("", x)) < width for x in lines)
-            assert not any("\x1b[2J" in x for x in lines)  # loggen får inte styra terminalen
+            assert not any("\x1b[2J" in x for x in lines)
 assert t.frame([], 0, 0, 0, 80, 24)
 lines = [t.ANSI.sub("", x) for x in t.overview([OLD, FAILED, NEW], 0, 80)]
 axis = lines[lines.index(next(x for x in lines if x.strip().startswith("└"))) + 1]
-assert axis.split() == ["1", "3"]  # samma nummer som i tabellen
+assert axis.split() == ["1", "3"]
 many = {**OLD, "wrong": [{"file": "inte_chihuahua/a_1.jpg", "score": 0.9}] * 300}
 assert t.ANSI.sub("", t.clip([x for x in t.errors(many, 100) if "█" in x][0], 99)).rstrip().endswith("300")
 (Path(tempfile.gettempdir()) / "h").mkdir(exist_ok=True)
 (Path(tempfile.gettempdir()) / "h" / "history.jsonl").write_bytes(json.dumps(OLD).encode() + b"\n" + '{"x":"å'.encode()[:-1])
-assert len(t.load(Path(tempfile.gettempdir()) / "h")) == 1  # en halv rad döljer inte resten
+assert len(t.load(Path(tempfile.gettempdir()) / "h")) == 1
 assert any("not saved" in x.lower() for x in t.adjustments(OLD, 80))
 assert "Stopped" in t.status({**LIVE, "updated": 0}, 80)[0]
-# Publicera: kopierar, sparar vilken körning, vägrar under träning och med gammal modellfil.
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)
     try:
@@ -74,7 +72,6 @@ with tempfile.TemporaryDirectory() as d:
     assert "START A NEW TRAINING" in asked and "0 chihuahua" in asked
     shown = " ".join(t.ANSI.sub("", x) for x in t.confirm_lines([OLD, NEW], d))
     assert "PUBLISH RUN 2" in shown and "Below the 90 % goal" in shown and "(run 2)" in shown
-# Samma publicering via träningssidan, med rubriken som stoppar andra webbplatser.
 from monitor import app
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)
@@ -87,7 +84,6 @@ with tempfile.TemporaryDirectory() as d:
     (d / t.MODEL_NAME).write_bytes(b"m")
     assert client.post("/publish", headers={"X-Chihuahua": "1"}).json["message"].startswith("Published run 1")
     t.load, t.publish = old_load, old_publish
-# Kopian för Vercel: samma siffror, inga sökvägar med användarnamn.
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)
     (d / "history.jsonl").write_text(json.dumps({**OLD, "log": f"Fel: {d}{os.sep}data{os.sep}a.jpg " + repr(str(d))}) + "\n")
@@ -97,7 +93,6 @@ with tempfile.TemporaryDirectory() as d:
     assert 'href="monitor.css"' in (d / "dashboard/index.html").read_text()
     assert (d / "dashboard/monitor.js").read_text() == (t.HERE / "static/monitor.js").read_text()
 
-# Spärren gäller från första stund, innan train.py själv har hunnit skriva något.
 import subprocess
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     d = Path(d)
@@ -107,6 +102,5 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     try:
         assert t.training_now(t.load(d)) and "starting" in t.ANSI.sub("", t.status(t.load(d)[-1], 60)[0])
     finally:
-        # Hela trädet: python.exe i .venv startar i sin tur den riktiga Python-processen.
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
 print("OK")

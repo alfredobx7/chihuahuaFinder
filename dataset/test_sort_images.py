@@ -16,7 +16,6 @@ def picture(color, fmt="JPEG"):
 
 tmp = Path(tempfile.mkdtemp())
 
-# Sorteringen: facit ur namnet, och samma namn två gånger stoppar.
 chosen = sort_images.choose(["chihuahua_1.jpg", "Sphynx_2.jpg", "IMG.jpg", "pug_3.png"], None)
 assert chosen == {"chihuahua_1.jpg": "chihuahua", "Sphynx_2.jpg": "inte_chihuahua", "pug_3.png": "inte_chihuahua"}
 assert len(sort_images.choose([f"pug_{i}.jpg" for i in range(50)], 6)) == 6

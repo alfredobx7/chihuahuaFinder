@@ -1,4 +1,3 @@
-"""Kör: python test_public_app.py"""
 import io
 from pathlib import Path
 
@@ -6,7 +5,7 @@ from PIL import Image
 
 from public_site import app as public_app
 
-public_app.MODEL_FILE = Path(__file__)  # finns alltid, så testet når bildkontrollen
+public_app.MODEL_FILE = Path(__file__)
 public_app.current_model = lambda: None
 public_app.predict = lambda net, img: 0.9
 client = public_app.app.test_client()
@@ -26,11 +25,11 @@ assert send(picture("JPEG")).json == {"chihuahua": True, "probability": 0.9}
 assert send(b"not an image").status_code == 400
 assert send(picture("GIF")).status_code == 400
 assert "too many pixels" in send(picture("PNG", (6000, 6000))).json["error"]
-assert send(picture("PNG", (4000, 4000))).status_code == 200  # 16 MP går
+assert send(picture("PNG", (4000, 4000))).status_code == 200
 assert send(b"0" * 16_000_000).status_code == 413
 assert client.post("/predict").status_code == 400
 for path in ("/train", "/history", "/feedback", "/image/a.jpg"):
-    assert client.get(path).status_code == 404  # inget från träningssidan
+    assert client.get(path).status_code == 404
 public_app.MODEL_FILE = Path("missing")
 assert send(picture("JPEG")).status_code == 503
 print("OK")
