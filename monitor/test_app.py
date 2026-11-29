@@ -26,12 +26,24 @@ assert client.post("/train", headers=H).status_code == 404
 first = client.get("/monitor?key=" + app.KEY)
 assert first.status_code == 200 and "HttpOnly" in first.headers["Set-Cookie"] and "SameSite=Strict" in first.headers["Set-Cookie"]
 assert client.get("/monitor/data").status_code == 200 and first.headers["Referrer-Policy"] == "no-referrer"
+index_terms = [term for _, entries in client.get("/monitor/data").json["glossary"] for term, _ in entries]
+assert {"Test: found", "Test: yes correct", "Training: right", "Loss, Last loss"} <= set(index_terms)
+assert b'id="index"' in client.get("/monitor").data
+assert b"function chart(" in client.get("/static/chart.js").data
 assert client.get("/").headers["Location"] == "/monitor"
 assert app.secret_key() == app.KEY
 assert client.post("/train").status_code == 403
 app.PROGRESS_FILE.write_text(json.dumps({"updated": time.time()}))
 assert client.post("/train", headers=H).status_code == 409
+assert client.post("/test", headers=H).status_code == 409
 app.PROGRESS_FILE.unlink()
+assert client.post("/test").status_code == 403
+real_start = app.terminal.start_training
+app.terminal.start_training = lambda test_only: real_start(tmp, test_only=test_only)
+missing = client.post("/test", headers=H)
+assert missing.status_code == 409 and "chihuahua.pt is missing" in missing.json["error"]
+assert not (tmp / "progress.json").exists()
+app.terminal.start_training = real_start
 for gone in ("/predict", "/feedback"):
     assert client.post(gone, headers=H).status_code in (404, 405), gone
 print("OK")

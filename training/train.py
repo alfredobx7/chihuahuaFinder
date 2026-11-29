@@ -14,6 +14,7 @@ from torch.utils.data import DataLoader, Dataset
 from torchvision import transforms as T
 
 from model.network import MODEL_FILE, ROOT, build_model, load_image, normalize, preprocess
+from monitor.runs import TEST_ONLY_KIND
 
 CLASSES = {"inte_chihuahua": 0, "chihuahua": 1}
 TRAIN_ONLY = "train_only"
@@ -21,12 +22,18 @@ HISTORY_NAME = "history.jsonl"
 PROGRESS_NAME = "progress.json"
 BATCH = 16
 LEARNING_RATE = 5e-4
+IMAGES_PER_PROGRESS_UPDATE = 500
+LOG_PARTS = ("training", "test")
 log_lines = []
 
 
-def log(text):
+def log(text, part="training"):
     print(text)
-    log_lines.append(text)
+    log_lines.append((part, text))
+
+
+def joined_log(part=None):
+    return "\n".join(text for line_part, text in log_lines if part in (None, line_part))
 
 
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
@@ -58,11 +65,13 @@ def group_of(path):
     return m[1] if m else path.name.lower()
 
 
-def find_images(data):
+def find_images(data, still_reading=lambda: None):
     found, seen = {}, {}
     for name in CLASSES:
         found[name] = []
-        for path in sorted((data / name).rglob("*")):
+        for number, path in enumerate(sorted((data / name).rglob("*")), 1):
+            if number % IMAGES_PER_PROGRESS_UPDATE == 0:
+                still_reading()
             if path.suffix.lower() not in EXTENSIONS:
                 if path.is_file() and path.name != ".gitkeep":
                     log(f"Hoppar över {path}: filtypen stöds inte")
@@ -147,15 +156,22 @@ def train_model(train_items, test_items, epochs, entry, save_progress):
         with torch.random.fork_rng():
             scores = score(net, test_items)
         result = count(test_items, scores)
+        log(f"Epoch {epoch + 1}/{epochs} on the test images: found {result['found']}/{result['real']}, "
+            f"right {result['right']}/{result['tested']}", "test")
         entry["epochs"].append({"seconds": trained_seconds, "steps": len(loader), "changed": changed, **result})
         save_progress()
     return net, scores
 
 
 @torch.no_grad()
-def score(net, items):
+def score(net, items, on_batch=lambda step, steps: None):
     loader = DataLoader(Images(items, preprocess), batch_size=BATCH)
-    return torch.cat([torch.sigmoid(net(x).squeeze(1)) for x, _ in loader]).tolist()
+    scores = []
+    for step, (x, _) in enumerate(loader, 1):
+        scores += torch.sigmoid(net(x).squeeze(1)).tolist()
+        if step % 10 == 0:
+            on_batch(step, len(loader))
+    return scores
 
 
 def count(items, scores):
@@ -170,16 +186,16 @@ def count(items, scores):
 def report(items, scores, data):
     result = count(items, scores)
     tp, real, yes = result["found"], result["real"], result["yes"]
-    log("\nResultat på testbilder (inte använda i träningen):")
-    log(f"  Hittade chihuahuor: {tp}/{real} ({tp / real:.0%}, mål 90%)")
+    log("\nResultat på testbilder (inte använda i träningen):", "test")
+    log(f"  Hittade chihuahuor: {tp}/{real} ({tp / real:.0%}, mål 90%)", "test")
     if yes:
-        log(f"  Korrekta ja-svar:   {tp}/{yes} ({tp / yes:.0%}, mål 90%)")
+        log(f"  Korrekta ja-svar:   {tp}/{yes} ({tp / yes:.0%}, mål 90%)", "test")
     else:
-        log("  Korrekta ja-svar:   modellen svarade aldrig ja")
-    log(f"  Rätt totalt:        {result['right']}/{result['tested']}")
+        log("  Korrekta ja-svar:   modellen svarade aldrig ja", "test")
+    log(f"  Rätt totalt:        {result['right']}/{result['tested']}", "test")
     wrong = [(path, s) for (path, label), s in zip(items, scores) if (label == 1) != (s >= 0.5)]
     for path, s in wrong:
-        log(f"  Fel: {path} (chihuahua {s:.0%})")
+        log(f"  Fel: {path} (chihuahua {s:.0%})", "test")
     result["wrong"] = [{"file": path.relative_to(data).as_posix(), "score": round(s, 4)} for path, s in wrong]
     return result
 
@@ -192,10 +208,14 @@ def main():
     args = ap.parse_args()
     if args.epochs < 1:
         ap.error("--epochs must be at least 1")
+    recorded(args.out, lambda entry, save_progress: run(args, entry, save_progress))
 
+
+def recorded(model_file, body, **fields):
     started = time.time()
-    entry = {"time": datetime.now().astimezone().isoformat(timespec="seconds")}
-    progress = args.out.with_name(PROGRESS_NAME)
+    log_lines.clear()
+    entry = {"time": datetime.now().astimezone().isoformat(timespec="seconds"), **fields}
+    progress = model_file.with_name(PROGRESS_NAME)
 
     def save_progress(**now):
         try:
@@ -207,29 +227,26 @@ def main():
 
     try:
         save_progress(reading=True)
-        run(args, entry, save_progress)
+        body(entry, save_progress)
     except BaseException as e:
         entry["error"] = str(e) or type(e).__name__
         raise
     finally:
         entry["seconds"] = round(time.time() - started)
-        entry["log"] = "\n".join(log_lines)
-        with args.out.with_name(HISTORY_NAME).open("a", encoding="utf-8") as f:
+        entry["log"] = joined_log()
+        entry["logs"] = ({"test": entry["log"]} if entry.get("kind") == TEST_ONLY_KIND
+                         else {part: joined_log(part) for part in LOG_PARTS})
+        with model_file.with_name(HISTORY_NAME).open("a", encoding="utf-8") as f:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
         try:
             progress.unlink(missing_ok=True)
         except OSError:
             pass
-        try:
-            from monitor import terminal
-            terminal.export_dashboard(args.out.parent)
-        except Exception as e:
-            print(f"Kunde inte uppdatera dashboard/: {e}")
 
 
 def run(args, entry, save_progress):
     torch.manual_seed(0)
-    found = find_images(args.data)
+    found = find_images(args.data, lambda: save_progress(reading=True))
     entry["images"] = {name: len(found[name]) for name in CLASSES}
     for name in CLASSES:
         log(f"{name}: {len(found[name])} bilder")
@@ -240,6 +257,7 @@ def run(args, entry, save_progress):
 
     entry["trained"] = len(train_items)
     net, scores = train_model(train_items, test_items, args.epochs, entry, save_progress)
+    entry["training_result"] = training_result(net, train_items, save_progress)
     result = report(test_items, scores, args.data)
     unfinished = args.out.with_suffix(".tmp")
     torch.save(net.state_dict(), unfinished)
@@ -253,6 +271,15 @@ def run(args, entry, save_progress):
             time.sleep(0.5)
     entry.update(result)
     log(f"\nModellen sparad i {args.out}")
+
+
+def training_result(net, train_items, save_progress):
+    net.eval()
+    scores = score(net, train_items, lambda step, steps: save_progress(measuring="training", step=step, steps=steps))
+    result = count(train_items, scores)
+    log(f"\nResult on the training images (no augmentation): {result['right']}/{result['tested']} right "
+        f"({result['right'] / result['tested']:.1%})")
+    return {"right": result["right"], "tested": result["tested"]}
 
 
 if __name__ == "__main__":
