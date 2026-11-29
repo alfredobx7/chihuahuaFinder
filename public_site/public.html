@@ -1,64 +1,65 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chihuahua Check</title>
-<meta name="description" content="Add a photo of a dog and find out if it is a chihuahua.">
-<meta name="theme-color" content="#F7F5E9">
+<meta name="description" content="A little curiosity, a photo of your dog. Find out if it is a chihuahua, then take a run through the wild.">
+<meta name="theme-color" content="#f7f7f5">
 <link rel="icon" type="image/svg+xml" href="static/paw.svg">
 <link rel="stylesheet" href="static/public.css">
-<main>
-  <header>
-    <img class="logo" src="static/paw.svg" alt="" width="48" height="48">
-    <div>
-    <h1>Chihuahua Check</h1>
-    <p class="soft">Add a photo of a dog and find out if it is a chihuahua.</p>
+</head>
+<body>
+<a class="skip" href="#check">Skip to photo check</a>
+<header class="site-header shell">
+  <a class="brand" href="./" aria-label="Chihuahua Check home"><img src="static/paw.svg" alt="" width="30" height="30">Chihuahua<span>Check</span></a>
+  <nav aria-label="Main navigation"><a href="#check">Photo check</a><a href="game/">Chihuahua Run <span aria-hidden="true">↗</span></a></nav>
+  <span class="header-note">A small experiment in curiosity.</span>
+</header>
+<main class="shell">
+  <section class="intro" aria-labelledby="intro-title">
+    <p class="eyebrow"><span class="status-dot"></span> FOR THE LOVE OF LITTLE DOGS</p>
+    <h1 id="intro-title">Small dog.<br><em>Big personality.</em></h1>
+    <p>A chihuahua, or a convincing lookalike?<br>Bring a photo. Let a little AI take a guess.</p>
+    <a class="text-link" href="#check">Let's find out <span aria-hidden="true">↓</span></a>
+  </section>
+  <section class="photo-window" id="check" aria-labelledby="check-title">
+    <div class="window-heading"><div><p class="eyebrow">01 / THE PHOTO CHECK</p><h2 id="check-title">Meet your little mystery.</h2></div><span class="window-note">One photo. A second opinion.</span></div>
+    <div class="check-grid">
+      <section class="card photo-card" aria-labelledby="photo-title">
+        <div class="card-heading"><h3 id="photo-title">Your photo</h3><span class="step">01</span></div>
+        <label id="drop">
+          <img id="preview" alt="Your photo" hidden>
+          <span id="upload"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="5" y="7" width="30" height="26" rx="5"/><circle cx="15" cy="16" r="3"/><path d="m7 29 9-9 6 6 5-5 7 7"/></svg></span>
+          <span id="hint">A face worth a closer look.</span>
+          <span id="choose" class="button">Choose a photo <span aria-hidden="true">↗</span></span>
+          <input id="file" type="file" aria-label="Choose a photo to check" accept="image/jpeg,image/png,image/webp,image/bmp">
+          <span class="file-help">or drop it here · JPG, PNG, WebP or BMP · 15 MB max</span>
+        </label>
+      </section>
+      <section id="resultCard" class="card result-card" aria-labelledby="result-title">
+        <div class="card-heading"><h3 id="result-title">The verdict</h3><span class="step">02</span></div>
+        <div id="result">
+          <span class="result-mark" aria-hidden="true"><img src="static/paw.svg" alt="" width="40" height="40"></span>
+          <div role="status" aria-atomic="true"><p id="answer">A little<br>mystery, for now.</p><p id="detail" class="soft">Choose a photo and your result will appear here.</p></div>
+          <div id="spinner" hidden></div>
+          <div id="scale" hidden><div class="row"><span>Chihuahua score</span><strong id="score"></strong></div><progress id="bar" max="100" value="0" aria-label="Chihuahua score"></progress><div class="row soft"><span>0% Other</span><span>100% Chihuahua</span></div></div>
+        </div>
+      </section>
     </div>
-  </header>
-
-  <div class="grid">
-    <section class="card half">
-      <h2>Your photo</h2>
-      <label id="drop">
-        <img id="preview" alt="Your photo" hidden>
-        <span id="upload"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></span>
-        <span id="hint">Drag a photo here, or</span>
-        <span id="choose" class="button">Choose a photo</span>
-        <input id="file" type="file" accept="image/jpeg,image/png,image/webp,image/bmp">
-        <span class="soft">JPG, PNG, WebP or BMP, up to 15 MB</span>
-      </label>
-    </section>
-
-    <section id="resultCard" class="card half">
-      <h2>Result</h2>
-      <div id="result">
-        <div role="status" aria-atomic="true">
-          <p id="answer">Waiting for a photo</p>
-          <p id="detail" class="soft">The answer shows up here.</p>
-        </div>
-        <div id="spinner" hidden></div>
-        <div id="scale" hidden>
-          <div class="row"><span>Chihuahua score</span><strong id="score"></strong></div>
-          <progress id="bar" max="100" value="0" aria-label="Chihuahua score"></progress>
-          <div class="row soft"><span>0% Other</span><span>100% Chihuahua</span></div>
-        </div>
-      </div>
-    </section>
-
-    <section class="card tile"><p class="soft">Checked</p><strong id="total">0</strong></section>
-    <section class="card tile"><p class="soft">Chihuahuas</p><strong id="yes">0</strong></section>
-    <section class="card tile"><p class="soft">Others</p><strong id="no">0</strong></section>
-
-    <section class="card wide">
-      <h2>Recent photos</h2>
-      <p id="empty" class="soft">Photos you check appear here until you close the page.</p>
-      <ul id="recent"></ul>
-    </section>
-  </div>
-
-  <p class="game-link"><a href="game/">Play Chihuahua Run</a>: help a chihuahua jump through the desert and the jungle.</p>
-  <footer class="soft">Made for fun. The answer is a guess by a small AI model and can be wrong. Photos are sent to our server to be checked and are not saved.</footer>
+    <p class="window-caption"><span class="privacy-dot" aria-hidden="true"></span> A moment of curiosity. Your photos are checked on our server and are not saved.</p>
+  </section>
+  <section class="session" aria-labelledby="session-title">
+    <div><p class="eyebrow">YOUR VISIT, SO FAR</p><h2 id="session-title">A few familiar faces.</h2></div>
+    <dl class="stats"><div><dt>Photos checked</dt><dd id="total">0</dd></div><div><dt>Chihuahuas</dt><dd id="yes">0</dd></div><div><dt>Other discoveries</dt><dd id="no">0</dd></div></dl>
+  </section>
+  <section class="recent-section" aria-labelledby="recent-title"><div class="section-heading"><h3 id="recent-title">Recent photos</h3><span class="soft">Just for this visit</span></div><p id="empty" class="soft">Your discoveries will collect here. Start with a photo above.</p><ul id="recent"></ul></section>
+  <section class="game-invite" aria-labelledby="game-title">
+    <div><p class="eyebrow">02 / A LITTLE ADVENTURE</p><h2 id="game-title">Little legs.<br>Wide open world.</h2><p>Desert days, jungle trails and a snowy surprise.<br>How far can your chihuahua go?</p><a class="button light-button" href="game/">Play Chihuahua Run <span aria-hidden="true">↗</span></a><span class="game-note">No download. Just jump in.</span></div>
+    <div class="adventure-art" aria-hidden="true"><span class="sun"></span><span class="trail trail-back"></span><span class="trail trail-front"></span><svg class="little-dog" viewBox="0 0 170 150"><path fill="#dba471" d="m59 65-9-53 31 28 27-5 33-24-6 57-12 25-16 8 5 21-18 7-12-30-20-6-12 27-17-5 13-39z"/><path fill="#f5d5b3" d="m58 30 17 23-16 7zm67-1-4 28-12-11zM79 72l16-8 22 9-6 22-18 4-17-13z"/><ellipse cx="77" cy="65" rx="6" ry="8" fill="#252b28"/><ellipse cx="116" cy="62" rx="6" ry="8" fill="#252b28"/><path d="m91 79 9-1-4 7z" fill="#252b28"/><path d="M48 86Q18 75 29 52" fill="none" stroke="#dba471" stroke-width="10" stroke-linecap="round"/><path d="m82 99 27-4" stroke="#e4572e" stroke-width="6"/></svg><span class="art-label">THE WORLD IS BIG. KEEP RUNNING.</span></div>
+  </section>
 </main>
+<footer class="site-footer shell"><a class="brand" href="./"><img src="static/paw.svg" alt="" width="24" height="24">Chihuahua<span>Check</span></a><p>Made for fun, with a little AI.<br>The model makes a guess and can be wrong.</p><a href="#check">Back to the photo check <span aria-hidden="true">↑</span></a></footer>
 <script>
   const $ = id => document.getElementById(id);
   const drop = $("drop"), count = { total: 0, yes: 0, no: 0 };
@@ -129,4 +130,5 @@
   document.ondragleave = e => { if (!e.relatedTarget) drop.classList.remove("over"); };
   document.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); check(e.dataTransfer.files[0]); };
 </script>
+</body>
 </html>

@@ -1,18 +1,27 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chihuahua Run</title>
+<meta name="description" content="Little legs, a wide open world. Jump through the desert, jungle and Antarctica in Chihuahua Run.">
+<meta name="theme-color" content="#f7f7f5">
 <link rel="icon" type="image/svg+xml" href="../static/paw.svg">
 <link rel="stylesheet" href="game.css">
+</head>
+<body>
+<nav class="site-header" aria-label="Main navigation"><a class="brand" href="../"><img src="../static/paw.svg" alt="" width="28" height="28">Chihuahua<span>Check</span></a><a class="back" href="../">Back to photo check <span aria-hidden="true">↗</span></a></nav>
 <main>
-  <header>
-    <h1>Chihuahua Run</h1>
-    <p class="scores"><span>Score <strong id="score">00000</strong></span><span>Best <strong id="best">00000</strong></span></p>
-  </header>
-  <canvas id="game" width="800" height="300" aria-label="Chihuahua Run game. Press Space or tap to jump over obstacles."></canvas>
-  <p class="help">Jump with <kbd>Space</kbd>, <kbd>↑</kbd> or a tap. Hold for a higher jump. Every 500 points the world changes: desert, jungle, then Antarctica, where the chihuahua puts on winter clothes.</p>
-  <p class="back"><a href="../">Back to Chihuahua Check</a></p>
+  <header class="intro"><p class="eyebrow">A LITTLE ADVENTURE</p><h1>Little legs.<br><em>Wide open world.</em></h1><p>One brave chihuahua. Keep jumping. See where you end up.</p></header>
+  <section class="game-window" aria-labelledby="game-title">
+    <div class="game-heading"><div><p class="eyebrow">READY WHEN YOU ARE</p><h2 id="game-title">Chihuahua Run</h2></div><p class="scores"><span>Score <strong id="score">00000</strong></span><span>Personal best <strong id="best">00000</strong></span></p></div>
+    <canvas id="game" width="800" height="300" aria-label="Chihuahua Run game. Press Space or tap to jump over obstacles."></canvas>
+    <div class="controls"><p><kbd>Space</kbd> <kbd>↑</kbd> or tap to jump</p><span>Hold for a little extra height.</span></div>
+  </section>
+  <section class="journey" aria-label="The worlds"><div><span class="world-number">01</span><h3>Desert days</h3><p>Warm skies. Watch those cacti.</p></div><div><span class="world-number">02</span><h3>Jungle trails</h3><p>A greener path at 500 points.</p></div><div><span class="world-number">03</span><h3>A snowy surprise</h3><p>At 1,000 points, dress for Antarctica.</p></div></section>
+  <p class="help">Every 500 points the world changes. Jump over obstacles to keep running. Your personal best stays in this browser.</p>
 </main>
+<footer><span>A small game for a big personality.</span><a href="../">Is your dog a chihuahua? Check a photo <span aria-hidden="true">↗</span></a></footer>
 <script type="module" src="main.js"></script>
+</body>
 </html>
