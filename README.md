@@ -46,7 +46,7 @@ Start the training dashboard:
 
 Open the link that it prints. The link holds a secret key. After the first visit, `http://127.0.0.1:5000` is enough in the same browser. Click **Train on all images** to start a training.
 
-To follow the training in the terminal instead, run the command below. Press **T** to train and **Q** to quit.
+To follow the training in the terminal instead, run the command below. Press **T** to train, **E** to run only the test, **6** for an index that explains every word on the screens, and **Q** to quit.
 
 ```powershell
 .\.venv\Scripts\python.exe -m monitor.terminal

@@ -16,7 +16,7 @@ KEY_FILE = ROOT / "monitor.key"
 
 app = Flask(__name__)
 lock = threading.Lock()
-training = None
+job = None
 
 
 def secret_key():
@@ -52,7 +52,7 @@ def busy():
     try:
         return time.time() - json.loads(PROGRESS_FILE.read_text(encoding="utf-8"))["updated"] < terminal.SECONDS_BEFORE_STALLED
     except (OSError, ValueError, KeyError):
-        return training is not None and training.poll() is None
+        return job is not None and job.poll() is None
 
 
 @app.get("/")
@@ -70,14 +70,26 @@ def monitor_data():
     return jsonify(terminal.dashboard_data())
 
 
-@app.post("/train")
-def start_training():
-    global training
+def start_job(test_only):
+    global job
     with lock:
         if busy():
-            return jsonify(error="A training is already running."), 409
-        training = terminal.start_training()
-    return jsonify(message="Training started.")
+            return jsonify(error="A training or test is already running."), 409
+        try:
+            job = terminal.start_training(test_only=test_only)
+        except ValueError as e:
+            return jsonify(error=str(e)), 409
+    return jsonify(message="Test started." if test_only else "Training started.")
+
+
+@app.post("/train")
+def start_training():
+    return start_job(test_only=False)
+
+
+@app.post("/test")
+def start_test():
+    return start_job(test_only=True)
 
 
 @app.post("/publish")

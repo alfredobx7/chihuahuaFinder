@@ -9,13 +9,17 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from monitor.glossary import GLOSSARY, explained
+from monitor.runs import TEST_ONLY_KIND, is_test_only, logs_of
+
 ROOT = Path(__file__).resolve().parents[1]
 HERE = Path(__file__).resolve().parent
 GOAL = 90
 SECONDS_BEFORE_STALLED = 120
 MODEL_NAME, PUBLISHED_NAME, RECORD_NAME = "chihuahua.pt", "published.pt", "published.json"
+MISSING_MODEL = f"{MODEL_NAME} is missing. Train a model before running the test only."
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
-TABS = ["Overview", "Run", "Weights", "Errors", "Log"]
+TABS = ["Overview", "Run", "Weights", "Errors", "Log", "Index"]
 BOLD, DIM, INVERSE = "1", "90", "7"
 BASE = "\x1b[0;97;40m"
 
@@ -68,7 +72,9 @@ def finished(run):
 
 
 def metrics(result):
-    return {"found": share(result["found"], result["real"]),
+    trained = result.get("training_result") or {"right": 0, "tested": 0}
+    return {"training_right": share(trained["right"], trained["tested"]),
+            "found": share(result["found"], result["real"]),
             "correct": share(result["found"], result["yes"]),
             "right": share(result["right"], result["tested"]),
             "missed": result["real"] - result["found"],
@@ -97,12 +103,15 @@ def clock(run):
     return datetime.fromisoformat(run["time"]).strftime("%Y-%m-%d %H:%M")
 
 
-def start_training(root=ROOT):
+def start_training(root=ROOT, test_only=False):
+    if test_only and not (root / MODEL_NAME).exists():
+        raise ValueError(MISSING_MODEL)
     (root / "progress.json").write_text(json.dumps(
         {"time": datetime.now().astimezone().isoformat(timespec="seconds"), "now": {"starting": True},
-         "updated": time.time()}), encoding="utf-8")
+         "updated": time.time(), **({"kind": TEST_ONLY_KIND} if test_only else {})}), encoding="utf-8")
+    module = "training.test_only" if test_only else "training.train"
     with (root / "train.log").open("wb") as log:
-        return subprocess.Popen([sys.executable, "-u", "-m", "training.train"], cwd=root,
+        return subprocess.Popen([sys.executable, "-u", "-m", module], cwd=root,
                                 stdout=log, stderr=subprocess.STDOUT,
                                 env={**os.environ, "PYTHONIOENCODING": "utf-8"},
                                 creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
@@ -116,7 +125,7 @@ def published(root=ROOT):
 
 
 def candidate(runs):
-    return next((r for r in reversed(runs) if finished(r)), None)
+    return next((r for r in reversed(runs) if finished(r) and not is_test_only(r)), None)
 
 
 def training_now(runs):
@@ -158,6 +167,7 @@ def dashboard_data(root=ROOT):
     for run in runs:
         for result in [run] * finished(run) + run.get("epochs", []):
             result["metrics"] = metrics(result)
+        run["logs"] = logs_of(run)
     record = published(root)
     return {"runs": runs, "goal": GOAL, "published": record and {**record, "number": number_of(runs, record)},
             "status": ANSI.sub("", " ".join(status(runs[-1], 0)[:1])) if runs else ""}
@@ -176,8 +186,11 @@ def export_dashboard(root=ROOT):
     data = dashboard_data(root)
     data.update(status="", exported=datetime.now().astimezone().isoformat(timespec="seconds"))
     for run in data["runs"]:
+        if run.get("error"):
+            run["error"] = without_local_paths(run["error"], root)
         if run.get("log"):
             run["log"] = without_local_paths(run["log"], root)
+            run["logs"] = {part: text and without_local_paths(text, root) for part, text in run["logs"].items()}
     page = (HERE / "monitor.html").read_text(encoding="utf-8")
     page = page.replace('href="/static/monitor.css"', 'href="monitor.css"').replace('src="/static/monitor.js"', 'src="monitor.js"')
     (out / "index.html").write_text(page, encoding="utf-8", newline="\n")
@@ -191,6 +204,10 @@ def number_of(runs, record):
 
 
 def confirm_lines(runs, root=ROOT, asking_for="publish"):
+    if asking_for == "test":
+        return [paint("1;7", " RUN THE TEST ONLY? "),
+                f"  Scores {MODEL_NAME} on the test images again. Nothing is trained or published.",
+                paint(BOLD, "  Y = start   any other key = cancel")]
     if asking_for == "train":
         found = [sum(1 for p in (root / "data" / f).iterdir() if p.is_file() and p.name != ".gitkeep")
                  for f in ("chihuahua", "inte_chihuahua")] if (root / "data").exists() else [0, 0]
@@ -292,12 +309,16 @@ def status(run, width):
     now = run.get("now")
     if now is None:
         return []
-    age = time.time() - run["updated"]
+    age, label = time.time() - run["updated"], "Test only: " if is_test_only(run) else "Training: "
     if age > SECONDS_BEFORE_STALLED:
-        return [paint(INVERSE, f"Stopped? The training from {clock(run)} has written nothing for {duration(age)}.")]
+        return [paint(INVERSE, f"Stopped? The run from {clock(run)} has written nothing for {duration(age)}.")]
     epoch, planned = len(run.get("losses", [])), run.get("planned")
+    if now.get("measuring"):
+        part = now["step"] / now["steps"]
+        return [paint(BOLD, label) + f"measuring on the {now['measuring']} images, batch {now['step']} of {now['steps']}",
+                bar(part, max(10, width - 8)) + f" {part:.0%}"]
     if planned is None:
-        return [paint(BOLD, "Training: starting …" if now.get("starting") else "Training: reading images …")]
+        return [paint(BOLD, label + ("starting …" if now.get("starting") else "reading images …"))]
     if now.get("testing"):
         part, text = epoch / planned, f"measuring on the test images after epoch {epoch} of {planned}"
     elif "step" in now:
@@ -309,7 +330,7 @@ def status(run, width):
 
 
 def overview(runs, pick, width):
-    done = [r for r in runs if finished(r)]
+    done = [r for r in runs if finished(r) and not is_test_only(r)]
     out = []
     if done:
         last = metrics(done[-1])
@@ -319,24 +340,30 @@ def overview(runs, pick, width):
             if not before or last[key] is None or before[key] is None:
                 return ""
             return paint(DIM, f" ({last[key] - before[key]:+.1f} points vs previous)")
-        out += [title("Latest finished run", width),
-                f"  Chihuahuas found     {graded(last['found'])}{delta('found')}",
-                f"  Correct yes answers  {graded(last['correct'])}{delta('correct')}",
-                f"  Right overall        {percent(last['right'])}{delta('right')}",
+        out += [title("Latest finished training", width),
+                f"  Training: right      {percent(last['training_right'])}{delta('training_right')}",
+                f"  Test: found          {graded(last['found'])}{delta('found')}",
+                f"  Test: yes correct    {graded(last['correct'])}{delta('correct')}",
+                f"  Test: right          {percent(last['right'])}{delta('right')}",
                 paint(DIM, f"  Inverted = below the goal. Goal: at least {GOAL} % on the first two."),
                 paint(DIM, "  The test images change when images are added, so compare runs with care."), ""]
         rows = [metrics(r) for r in done]
-        numbers = [str(i + 1) for i, r in enumerate(runs) if finished(r)]
+        numbers = [str(i + 1) for i, r in enumerate(runs) if r in done]
         out += [title("Result run by run (%)", width),
                 *chart([("Chihuahuas found", "●", [m["found"] for m in rows]),
                         ("Correct yes answers", "□", [m["correct"] for m in rows])], width, " %", numbers),
-                paint(DIM, "  Number = run number in the table below. Failed and running runs are left out."), ""]
+                paint(DIM, "  Number = run number in the table below. Failed, running and test-only runs are left out."), ""]
     out += [title("All runs", width),
-            paint(BOLD, "    #  Start             Images   Train  Last loss    Found   Yes ok     Right  Wrong         Time")]
+            paint(DIM, "  Training images teach the model. Test images (about 20 %) are never trained on."),
+            paint(BOLD, " " * 26 + "── TRAINING ".ljust(35, "─") + "  " + "── TEST ".ljust(46, "─")),
+            paint(BOLD, "     #  Start             Images   Train  Last loss     Right     Found    Yes ok     Right  Wrong         Time")]
     for i, r in enumerate(runs):
-        images = number(sum(r["images"].values())) if "images" in r else "–"
-        head = f"{'▶' if i == pick else ' '} {i + 1:>3}  {clock(r)}  {images:>6}  {number(r['trained']) if 'trained' in r else '–':>6}"
+        test_only = is_test_only(r)
+        images = number(sum(r["images"].values())) if "images" in r and not test_only else "–"
+        name = f"{'T' if test_only else ''}{i + 1}"
+        head = f"{'▶' if i == pick else ' '} {name:>4}  {clock(r)}  {images:>6}  {number(r['trained']) if 'trained' in r else '–':>6}"
         loss = f"{r['losses'][-1]:.3f}" if r.get("losses") else "–"
+        loss = f"{loss:>9}  {percent(metrics(r)['training_right']) if finished(r) else '–':>8}"
         if finished(r):
             m = metrics(r)
             cells = "  ".join(" " * (8 - len(percent(m[k]))) + graded(m[k]) for k in ("found", "correct"))
@@ -345,11 +372,27 @@ def overview(runs, pick, width):
             tail = paint(INVERSE, "failed: " + strip_control_codes(r["error"]))
         else:
             tail = paint(BOLD, "running")
-        out.append(f"{head}  {loss:>9}  {tail}")
+        out.append(f"{head}  {loss}  {tail}")
     return out
 
 
 def detail(run, width):
+    out = ([title("Test-only run", width), f"  Scored {MODEL_NAME} on the test images. Nothing was trained."]
+           if is_test_only(run) else training_detail(run, width))
+    if finished(run):
+        m, trained = metrics(run), run.get("training_result")
+        out += ["", title("Final result", width),
+                "  Training: right:     " + (f"{trained['right']} of {trained['tested']} ({percent(m['training_right'])})"
+                                             if trained else "–"),
+                f"  Test: found:         {run['found']} of {run['real']} ({graded(m['found'])}), missed {m['missed']}",
+                f"  Test: yes correct:   {run['found']} of {run['yes']} ({graded(m['correct'])}), false yes {m['false_yes']}",
+                f"  Test: right:         {run['right']} of {run['tested']} ({percent(m['right'])})"]
+    if "error" in run:
+        out += ["", paint(INVERSE, "  Failed: " + strip_control_codes(run["error"]))]
+    return out
+
+
+def training_detail(run, width):
     out = [title("Data", width)]
     if "images" in run:
         out.append(f"  Images: {number(run['images']['chihuahua'])} chihuahua, {number(run['images']['inte_chihuahua'])} not chihuahua")
@@ -375,20 +418,13 @@ def detail(run, width):
                       ("Correct yes answers", "□", [m["correct"] for m in rows])], width, " %")
     else:
         out.append(paint(DIM, "  Not saved. Measured from the next training."))
-    if finished(run):
-        m = metrics(run)
-        out += ["", title("Final result", width),
-                f"  Chihuahuas found:    {run['found']} of {run['real']} ({graded(m['found'])}), missed {m['missed']}",
-                f"  Correct yes answers: {run['found']} of {run['yes']} ({graded(m['correct'])}), false yes {m['false_yes']}",
-                f"  Right overall:       {run['right']} of {run['tested']} ({percent(m['right'])})"]
-    if "error" in run:
-        out += ["", paint(INVERSE, "  Failed: " + strip_control_codes(run["error"]))]
     return out
 
 
 def adjustments(run, width):
     if not run.get("layers"):
-        return [title("What was adjusted", width), paint(DIM, "  Not saved for this run. Measured from the next training.")]
+        return [title("What was adjusted", width), paint(DIM, "  Nothing was trained in a test-only run." if is_test_only(run)
+                                                            else "  Not saved for this run. Measured from the next training.")]
     trained = sum(run["layers"].values())
     out = [title("What was adjusted", width),
            f"  Trained weights: {number(trained)} of {number(trained + run['frozen'])} ({percent(share(trained, trained + run['frozen']))})",
@@ -433,13 +469,27 @@ def errors(run, width):
 
 
 def raw_log(run, width):
-    text = run.get("log")
-    if text is None:
-        return [title("Log", width), paint(DIM, "  The full log is saved when the run is finished.")]
-    return [title("Log", width)] + ["  " + strip_control_codes(line) for line in text.splitlines()]
+    logs = logs_of(run)
+    if logs is None:
+        return [title("Log", width), paint(DIM, "  The logs are saved when the run is finished.")]
+    out = []
+    for name, text, empty in (("Training log", logs["training"], "This was a test-only run. Nothing was trained."),
+                              ("Test log", logs["test"], "Nothing was logged."),
+                              ("Full log", run["log"], "Nothing was logged.")):
+        out += [title(name, width), *("  " + strip_control_codes(line) for line in (text or empty).splitlines()), ""]
+    return out
+
+
+def index(width):
+    out = [paint(DIM, "  What every word on these screens means.")]
+    for heading, entries in GLOSSARY:
+        out += ["", title(heading, width), *explained(entries, width)]
+    return out
 
 
 def screen(runs, pick, tab, width):
+    if TABS[tab] == "Index":
+        return index(width)
     if not runs:
         return ["", "  No training yet. Press T, or run python -m training.train."]
     run = runs[pick]
@@ -465,7 +515,7 @@ def frame(runs, pick, tab, scroll, width, height, notice=None):
     view = body[scroll:scroll + room]
     view += [""] * (room - len(view))
     more = f"  line {scroll + 1}–{min(len(body), scroll + room)} of {len(body)}" if most else ""
-    foot = paint(DIM, "1-5 view   ←/→ run   ↑/↓ PgUp/PgDn scroll   T train   P publish   Q quit" + more)
+    foot = paint(DIM, "1-6 view (6 = index)   ←/→ run   ↑/↓ PgUp/PgDn scroll   T train   E test only   P publish   Q quit" + more)
     return [clip(line, width - 1) for line in (head + view + [foot])[:height]], most
 
 
@@ -502,13 +552,16 @@ def interactive():
             key = read_key()
             if key is None:
                 time.sleep(0.05)
-            elif asking == "train":
-                asking, notice = None, [paint(BOLD, "  Cancelled. No training was started.")]
+            elif asking in ("train", "test"):
+                test_only, asking, notice = asking == "test", None, [paint(BOLD, "  Cancelled. Nothing was started.")]
                 if key == "y" and (training_now(runs) or (started and started.poll() is None)):
-                    notice = [paint(INVERSE, " A training is already running. ")]
+                    notice = [paint(INVERSE, " A run is already going. ")]
                 elif key == "y":
-                    started, follow, tab = start_training(), True, 1
-                    notice = [paint("1;7", " Training started. It shows here in a few seconds. ")]
+                    try:
+                        started, follow, tab = start_training(test_only=test_only), True, 1
+                        notice = [paint("1;7", " Started. It shows here in a few seconds. ")]
+                    except ValueError as e:
+                        notice = [paint(INVERSE, f" {e} ")]
             elif asking:
                 asking, notice = None, [paint(BOLD, "  Cancelled. Nothing was published.")]
                 if key == "y":
@@ -516,11 +569,11 @@ def interactive():
                         notice = [paint("1;7", f" Published run {publish(runs)}. The public page uses it from the next photo. ")]
                     except (ValueError, OSError) as e:
                         notice = [paint(INVERSE, " Not published: " + strip_control_codes(e) + " ")]
-            elif key in ("p", "t"):
-                asking, notice = {"p": "publish", "t": "train"}[key], None
+            elif key in ("p", "t", "e"):
+                asking, notice = {"p": "publish", "t": "train", "e": "test"}[key], None
             elif key in ("q", "\x1b", "\x03"):
                 return
-            elif key in "12345":
+            elif key in "123456":
                 tab, scroll = int(key) - 1, 0
             elif key in ("left", "right"):
                 pick = max(0, min(len(runs) - 1, pick + (1 if key == "right" else -1)))

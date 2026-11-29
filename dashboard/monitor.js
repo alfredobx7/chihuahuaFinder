@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 const MISSING = "Not saved for this run. Measured from the next training.";
+const NOT_TRAINED = "This was a test-only run. Nothing was trained.";
 const IS_READ_ONLY_COPY = !location.pathname.startsWith("/monitor");
 let data, chosen = null, shown = "";
 
@@ -20,6 +21,9 @@ const pct = v => v == null ? "–" : v.toFixed(1) + "%";
 const time = s => s == null ? "not saved" : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
 const when = r => new Date(r.time).toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "short" });
 const done = r => "tested" in r;
+const testOnly = r => r.kind === "test";
+const trainedAndTested = r => done(r) && !testOnly(r);
+const runName = (r, i) => (testOnly(r) ? "Test " : "Run ") + (i + 1);
 const total = r => r.images ? r.images.chihuahua + r.images.inte_chihuahua : null;
 function graded(v, tag = "span") {
   const node = el(tag, pct(v));
@@ -113,17 +117,23 @@ function chart(box, series, percent, xName, labels) {
 
 const pair = results => [["Chihuahuas found", results.map(r => r.metrics.found)], ["Correct yes answers", results.map(r => r.metrics.correct)]];
 
-function table(node, head, rows) {
+function table(node, head, rows, groups = []) {
   const tr = (cells, tag) => el("tr", null, ...cells.map(c => c instanceof Node ? el(tag, null, c) : el(tag, c)));
-  node.replaceChildren(el("thead", null, tr(head, "th")), el("tbody", null, ...rows.map(r => tr(r, "td"))));
+  const groupRow = el("tr", null, ...groups.map(([name, span]) => {
+    const th = el("th", name);
+    th.colSpan = span;
+    th.className = name ? "group" : "";
+    return th;
+  }));
+  node.replaceChildren(el("thead", null, ...(groups.length ? [groupRow] : []), tr(head, "th")), el("tbody", null, ...rows.map(r => tr(r, "td"))));
   return node;
 }
 
 function overview() {
-  const ready = data.runs.filter(done), last = ready.at(-1), before = ready.at(-2);
+  const ready = data.runs.filter(trainedAndTested), last = ready.at(-1), before = ready.at(-2);
   $("status").hidden = !data.status;
   $("status").textContent = data.status;
-  $("tiles").replaceChildren(...(last ? [["Chihuahuas found", "found", true], ["Correct yes answers", "correct", true], ["Right overall", "right", false]].map(([name, key, goal]) => {
+  $("tiles").replaceChildren(...(last ? [["Training: right", "training_right", false], ["Test: found", "found", true], ["Test: yes correct", "correct", true], ["Test: right", "right", false]].map(([name, key, goal]) => {
     const now = last.metrics[key], old = before?.metrics[key], tile = el("div", null, el("span", name));
     tile.className = "tile";
     tile.append(goal ? graded(now, "strong") : el("strong", pct(now)));
@@ -132,39 +142,46 @@ function overview() {
     tile.append(small);
     return tile;
   }) : [el("p", "No finished training yet.")]));
-  $("note").textContent = last ? `Latest finished run. Goal: at least ${data.goal}% on the first two. The test images change when images are added, so differences between runs are not only due to the model.` : "";
-  const numbers = data.runs.map((r, i) => done(r) ? String(i + 1) : null).filter(Boolean);
+  $("note").textContent = last ? `Latest finished training. Goal: at least ${data.goal}% on the first two. The test images change when images are added, so differences between runs are not only due to the model.` : "";
+  const numbers = data.runs.map((r, i) => trainedAndTested(r) ? String(i + 1) : null).filter(Boolean);
   if (ready.length) chart($("overTime"), pair(ready), true, "Run", numbers);
   else $("overTime").replaceChildren(el("p", "No finished training yet."));
-  table($("runs"), ["Run", "Start", "Images", "Trained on", "Last loss", "Found", "Yes correct", "Right", "Wrong", "Time"], data.runs.map((r, i) => {
-    const b = el("button", "Run " + (i + 1));
+  table($("runs"), ["Run", "Start", "Images", "Trained on", "Last loss", "Training: right", "Test: found", "Test: yes correct", "Test: right", "Test: wrong", "Time"], data.runs.map((r, i) => {
+    const b = el("button", runName(r, i));
     b.onclick = () => { chosen = r.time; draw(); $("picked").scrollIntoView(); };
     const state = r.error ? "failed" : done(r) ? null : "running";
-    return [b, when(r), total(r) == null ? "–" : num(total(r)), r.trained ? num(r.trained) : "–", r.losses?.length ? r.losses.at(-1).toFixed(3) : "–",
+    const training = testOnly(r) ? ["–", "–", "–", "–"] : [total(r) == null ? "–" : num(total(r)), r.trained ? num(r.trained) : "–",
+      r.losses?.length ? r.losses.at(-1).toFixed(3) : "–", state ? "–" : pct(r.metrics.training_right)];
+    return [b, when(r), ...training,
       ...(state ? [state, "–", "–", "–"] : [graded(r.metrics.found), graded(r.metrics.correct), pct(r.metrics.right), `${r.tested - r.right} of ${r.tested}`]),
       "seconds" in r ? time(r.seconds) : "–"];
-  }));
+  }), [["", 2], ["Training", 4], ["Test", 4], ["", 1]]);
 }
 
 function detail(run, index) {
-  $("picked").textContent = `Run ${index + 1}, ${when(run)}`;
+  $("picked").textContent = `${runName(run, index)}, ${when(run)}${testOnly(run) ? " (test only)" : ""}`;
   [...$("runs").tBodies[0].rows].forEach((row, i) => row.classList.toggle("on", i === index));
   const facts = [], laps = run.losses?.length || 0, epochs = run.epochs || [];
   if (run.error) facts.push("Failed: " + run.error);
+  if (testOnly(run)) facts.push("Test only: the latest trained model, chihuahua.pt, was scored on the test images. Nothing was trained.");
   if (run.images) facts.push(`Images: ${num(run.images.chihuahua)} chihuahua, ${num(run.images.inte_chihuahua)} not chihuahua`);
   if (run.trained) facts.push(`Training images: ${num(run.trained)} × ${laps} finished epochs = ${num(run.trained * laps)} showings`);
   if (epochs.length) {
     const steps = epochs.reduce((a, e) => a + e.steps, 0), spent = epochs.reduce((a, e) => a + e.seconds, 0);
     facts.push(`Weight updates: ${num(steps)} (batches of up to ${run.batch} images)`);
     if (spent) facts.push(`Training time without test: ${time(spent)}, ${Math.round(run.trained * epochs.length / spent)} images per second`);
-  } else facts.push("Weight updates and time per epoch: not saved for this run");
+  } else if (!testOnly(run)) facts.push("Weight updates and time per epoch: not saved for this run");
   if ("seconds" in run) facts.push("Whole run: " + time(run.seconds));
-  if (done(run)) facts.push(`Tested on ${num(run.tested)} images: found ${run.found} of ${run.real} chihuahuas, missed ${run.metrics.missed}, ${run.metrics.false_yes} false yes`);
+  if (run.training_result) facts.push(`Training: right on ${num(run.training_result.right)} of ${num(run.training_result.tested)} training images (${pct(run.metrics.training_right)})`);
+  else if (done(run) && !testOnly(run)) facts.push("Training: right: not measured for this run");
+  if (done(run)) facts.push(`Test: ${num(run.tested)} images, found ${run.found} of ${run.real} chihuahuas, missed ${run.metrics.missed}, ${run.metrics.false_yes} false yes, right ${pct(run.metrics.right)}`);
   $("data").replaceChildren(...facts.map(f => el("li", f)));
-  chart($("loss"), [["Loss", run.losses || []]], false, "Epoch");
+  if (testOnly(run)) $("loss").replaceChildren(el("p", NOT_TRAINED));
+  else chart($("loss"), [["Loss", run.losses || []]], false, "Epoch");
   if (epochs.length) chart($("perEpoch"), pair(epochs), true, "Epoch");
-  else $("perEpoch").replaceChildren(el("p", MISSING));
-  if (run.layers) {
+  else $("perEpoch").replaceChildren(el("p", testOnly(run) ? NOT_TRAINED : MISSING));
+  if (testOnly(run)) $("weights").replaceChildren(el("p", NOT_TRAINED));
+  else if (run.layers) {
     const sum = Object.values(run.layers).reduce((a, b) => a + b, 0), scroll = el("div", null, table(el("table"),
       ["Layer", "Weights", ...epochs.map((_, i) => "Epoch " + (i + 1))],
       Object.entries(run.layers).map(([name, size]) => [name, num(size), ...epochs.map(e => (100 * e.changed[name]).toFixed(2) + "%")])));
@@ -189,10 +206,13 @@ function detail(run, index) {
     }
   }
   $("wrong").replaceChildren(el("p", !wrong ? "Available when the run is finished." : wrong.length ? `${wrong.length} images, worst first.` : "None."), photos);
-  $("log").textContent = run.log || "The full log is saved when the run is finished.";
+  const unsaved = "The logs are saved when the run is finished.";
+  $("trainingLog").textContent = !run.logs ? unsaved : testOnly(run) ? NOT_TRAINED : run.logs.training || "Nothing was logged.";
+  $("testLog").textContent = !run.logs ? unsaved : run.logs.test || "Nothing was logged.";
+  $("log").textContent = run.logs ? run.log || "Nothing was logged." : unsaved;
 }
 
-const running = () => data.status.startsWith("Training");
+const running = () => /^(Training|Test only):/.test(data.status);
 
 async function post(url) {
   try {
@@ -204,10 +224,10 @@ async function post(url) {
 
 function publishPanel() {
   if (IS_READ_ONLY_COPY) {
-    $("trainButton").hidden = $("publishButton").hidden = true;
+    $("trainButton").hidden = $("testButton").hidden = $("publishButton").hidden = true;
     $("publishNote").textContent = `Read-only copy, updated ${when({ time: data.exported })}. Train and publish on the training computer.`;
   }
-  const ready = data.runs.filter(done), run = ready.at(-1), now = data.published;
+  const ready = data.runs.filter(trainedAndTested), run = ready.at(-1), now = data.published;
   if (IS_READ_ONLY_COPY) return;
   const train = $("trainButton");
   train.disabled = running();
@@ -217,6 +237,16 @@ function publishPanel() {
     train.disabled = true;
     const r = await post("/train");
     $("publishNote").textContent = r.error || "Training started. It shows here in a few seconds.";
+    shown = ""; refresh.key = null;
+  };
+  const test = $("testButton");
+  test.disabled = running();
+  test.title = running() ? "A training or test is running." : "";
+  test.onclick = async () => {
+    if (!confirm("Score the latest trained model, chihuahua.pt, on the test images again?\n\nNothing is trained and the public page is not changed.")) return;
+    test.disabled = true;
+    const r = await post("/test");
+    $("publishNote").textContent = r.error || "Test started. It shows here in a few seconds.";
     shown = ""; refresh.key = null;
   };
   $("publicNow").textContent = now ? `The public page uses run ${now.number ?? "?"}, published ${when(now)}: found ${pct(now.metrics.found)}, correct yes ${pct(now.metrics.correct)}.`

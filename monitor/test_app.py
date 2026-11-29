@@ -31,7 +31,15 @@ assert app.secret_key() == app.KEY
 assert client.post("/train").status_code == 403
 app.PROGRESS_FILE.write_text(json.dumps({"updated": time.time()}))
 assert client.post("/train", headers=H).status_code == 409
+assert client.post("/test", headers=H).status_code == 409
 app.PROGRESS_FILE.unlink()
+assert client.post("/test").status_code == 403
+real_start = app.terminal.start_training
+app.terminal.start_training = lambda test_only: real_start(tmp, test_only=test_only)
+missing = client.post("/test", headers=H)
+assert missing.status_code == 409 and "chihuahua.pt is missing" in missing.json["error"]
+assert not (tmp / "progress.json").exists()
+app.terminal.start_training = real_start
 for gone in ("/predict", "/feedback"):
     assert client.post(gone, headers=H).status_code in (404, 405), gone
 print("OK")

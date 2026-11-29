@@ -5,9 +5,9 @@
 | Folder | Contents |
 | --- | --- |
 | `model/` | `network.py`: the network, `load_image`, `predict`, `MODEL_FILE` |
-| `training/` | `train.py`: the training run. `test_train.py` |
+| `training/` | `train.py`: the training run. `test_only.py`: scores `chihuahua.pt` on the test images without training. `test_train.py` |
 | `dataset/` | `sort_images.py`: sorts a dataset by file name. `test_sort_images.py` |
-| `monitor/` | `app.py`: the training dashboard. `terminal.py`: the terminal view, runs, publishing and the Vercel export. `monitor.html`, `static/`. `test_app.py`, `test_terminal.py` |
+| `monitor/` | `app.py`: the training dashboard. `terminal.py`: the terminal view, runs, publishing and the Vercel export. `runs.py`: test-only runs and the training and test logs. `glossary.py`: the words explained in the terminal's Index view (key 6). `monitor.html`, `static/`. `test_app.py`, `test_terminal.py` |
 | `public_site/` | `app.py`: the public page. `public.html`, `static/`. `test_app.py` |
 | `lint/` | `no_comments.py`: fails on comments and docstrings. `no_local_paths.py`: fails on a path from this computer in `dashboard/`. A test for each |
 | `dashboard/` | The read-only copy for Vercel, written by the export |
@@ -19,7 +19,7 @@
 | File | Written by | Ignored by Git |
 | --- | --- | --- |
 | `chihuahua.pt` | `training.train` | No |
-| `history.jsonl` | `training.train`, one line per run | No |
+| `history.jsonl` | `training.train` and `training.test_only`, one line per run | No |
 | `published.pt` | Publish | No |
 | `published.previous.pt` | Publish | No |
 | `published.json` | Publish: the run and its results | No |
@@ -32,6 +32,7 @@
 | Command | Does |
 | --- | --- |
 | `python -m training.train [--data DIR] [--epochs N] [--out FILE]` | Trains. Defaults: `data/`, 12 epochs, `chihuahua.pt` |
+| `python -m training.test_only [--data DIR] [--model FILE]` | Scores the model on the test images without training and saves it as a test-only run. Defaults: `data/`, `chihuahua.pt` |
 | `python -m dataset.sort_images SOURCE [--per-breed N] [--data DIR]` | Copies images from a folder or a tar archive into `data/` |
 | `python -m monitor.app` | Starts the training dashboard on port 5000 and prints the link with the key |
 | `python -m monitor.terminal` | Opens the terminal view |
@@ -49,6 +50,7 @@
 | `←` `→` | Previous or next run |
 | `↑` `↓` `PgUp` `PgDn` | Scroll |
 | `T`, then `Y` | Start a training |
+| `E`, then `Y` | Run the test only on `chihuahua.pt` |
 | `P`, then `Y` | Publish the latest finished run |
 | `Q` | Quit. A running training goes on |
 
@@ -61,7 +63,8 @@ Every request needs the key from `monitor.key`, as `?key=` once or as the `key` 
 | `GET /` | A redirect to `/monitor` |
 | `GET /monitor` | The dashboard page |
 | `GET /monitor/data` | The runs, the goal, the published model and the training status, as JSON |
-| `POST /train` | Starts a training. 409 if one is running. Needs the `X-Chihuahua: 1` header |
+| `POST /train` | Starts a training. 409 if a training or test is running. Needs the `X-Chihuahua: 1` header |
+| `POST /test` | Starts a test-only run. 409 if a training or test is running or `chihuahua.pt` is missing. Needs the `X-Chihuahua: 1` header |
 | `POST /publish` | Publishes the latest finished run. 409 with the reason if refused. Needs the `X-Chihuahua: 1` header |
 | `GET /image/<path>` | An image from `data/` |
 

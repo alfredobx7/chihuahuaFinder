@@ -39,6 +39,10 @@ for width, height in ((40, 12), (80, 24), (200, 60)):
             assert len(lines) <= height and all(len(t.ANSI.sub("", x)) < width for x in lines)
             assert not any("\x1b[2J" in x for x in lines)
 assert t.frame([], 0, 0, 0, 80, 24)
+index_text = " ".join(t.ANSI.sub("", line) for line in t.screen([], 0, t.TABS.index("Index"), 80))
+for word in ("Training images", "Test images", "Last loss", "Training: right", "Test: found", "Test: yes correct",
+             "Test: right", "Test: wrong", "False yes", "Epoch", "Publish", "Test-only run"):
+    assert word in index_text, word
 lines = [t.ANSI.sub("", x) for x in t.overview([OLD, FAILED, NEW], 0, 80)]
 axis = lines[lines.index(next(x for x in lines if x.strip().startswith("└"))) + 1]
 assert axis.split() == ["1", "3"]
@@ -91,6 +95,11 @@ with tempfile.TemporaryDirectory() as d:
     out = json.loads((d / "dashboard/data.json").read_text(encoding="utf-8"))
     assert out["runs"][0]["metrics"]["found"] == 75 and Path.home().name not in out["runs"][0]["log"]
     assert 'href="monitor.css"' in (d / "dashboard/index.html").read_text()
+    with (d / "history.jsonl").open("a") as history:
+        history.write(json.dumps({**FAILED, "error": f"No such file: {d}{os.sep}chihuahua.pt"}) + "\n")
+    t.export_dashboard(d)
+    exported_error = json.loads((d / "dashboard/data.json").read_text(encoding="utf-8"))["runs"][-1]["error"]
+    assert str(d) not in exported_error and "chihuahua.pt" in exported_error, exported_error
     assert (d / "dashboard/monitor.js").read_text() == (t.HERE / "static/monitor.js").read_text()
 
 import subprocess
@@ -108,4 +117,61 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         assert (d / "started").exists(), "start_training did not run training.train"
     finally:
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+
+from monitor.runs import logs_of
+
+assert logs_of({**OLD, "log": "a\nb\n\nResultat på testbilder (x):\n  Fel: c"}) == {"training": "a\nb", "test": "Resultat på testbilder (x):\n  Fel: c"}
+assert logs_of({**OLD, "log": "a\nb"}) == {"training": "a\nb", "test": ""}
+assert logs_of(LIVE) is None
+TRAINED = {**NEW, "time": "2026-01-05T10:00:00+01:00", "training_result": {"right": 30, "tested": 32},
+           "log": "x\ny", "logs": {"training": "x", "test": "y"}}
+TEST_ONLY = {**{k: OLD[k] for k in ("found", "real", "yes", "right", "tested", "wrong", "images", "seconds")},
+             "time": "2026-01-06T10:00:00+01:00", "kind": "test", "log": "t", "logs": {"test": "t"}}
+assert t.metrics(TRAINED)["training_right"] == 93.75 and t.metrics(OLD)["training_right"] is None
+assert t.candidate([OLD, TRAINED, TEST_ONLY]) is TRAINED
+for pick in range(3):
+    for tab in range(len(t.TABS)):
+        lines, _ = t.frame([OLD, TRAINED, TEST_ONLY], pick, tab, 0, 120, 400)
+        assert all(len(t.ANSI.sub("", x)) < 120 for x in lines)
+table = [t.ANSI.sub("", x) for x in t.overview([OLD, TRAINED, TEST_ONLY], 0, 120)]
+assert any("TRAINING" in x and "TEST" in x for x in table) and any("Training: right      93.8 %" in x for x in table)
+test_row = next(x for x in table if x.split()[:1] == ["T3"])
+assert test_row.split()[3:7] == ["–", "–", "–", "–"] and "75.0 %" in test_row
+assert any("Training: right:     30 of 32 (93.8 %)" in t.ANSI.sub("", x) for x in t.detail(TRAINED, 120))
+assert "Nothing was trained" in " ".join(t.detail(TEST_ONLY, 120))
+logs = [t.ANSI.sub("", x) for x in t.raw_log(TEST_ONLY, 80)]
+assert logs[1].strip().startswith("This was a test-only run") and "  t" in logs
+old_logs = [t.ANSI.sub("", x) for x in t.raw_log({**OLD, "log": "a\nResultat på testbilder\nb"}, 80)]
+assert [x.split(" ─")[0] for x in old_logs if x.startswith("──")] == ["── TRAINING LOG", "── TEST LOG", "── FULL LOG"]
+assert old_logs[1:3] == ["  a", ""] and old_logs[4:6] == ["  Resultat på testbilder", "  b"]
+assert "TEST ONLY" in t.ANSI.sub("", t.confirm_lines([OLD], asking_for="test")[0])
+assert "Test only: reading images" in t.ANSI.sub("", t.status({**LIVE, "kind": "test"}, 80)[0])
+assert "measuring on the training images, batch 10 of 40" in t.ANSI.sub("", t.status({**LIVE, "now": {"measuring": "training", "step": 10, "steps": 40}}, 80)[0])
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+    d = Path(d)
+    try:
+        t.start_training(d, test_only=True)
+        raise AssertionError("started a test without a model")
+    except ValueError as e:
+        assert str(e) == t.MISSING_MODEL and not (d / "progress.json").exists()
+    (d / t.MODEL_NAME).write_bytes(b"m")
+    (d / "training").mkdir()
+    (d / "training/test_only.py").write_text("import pathlib, time; pathlib.Path('tested').write_text('yes'); time.sleep(30)")
+    process = t.start_training(d, test_only=True)
+    try:
+        live = t.load(d)[-1]
+        assert t.training_now([live]) and live["kind"] == "test"
+        for _ in range(100):
+            if (d / "tested").exists():
+                break
+            time.sleep(0.1)
+        assert (d / "tested").exists(), "start_training did not run training.test_only"
+    finally:
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+with tempfile.TemporaryDirectory() as d:
+    d = Path(d)
+    (d / "history.jsonl").write_text(json.dumps({**OLD, "log": f"a {d}{os.sep}x\nResultat på testbilder\nFel: {d}{os.sep}y"}) + "\n", encoding="utf-8")
+    t.export_dashboard(d)
+    logs = json.loads((d / "dashboard/data.json").read_text(encoding="utf-8"))["runs"][0]["logs"]
+    assert logs == {"training": f"a {os.sep}x", "test": f"Resultat på testbilder\nFel: {os.sep}y"}
 print("OK")
