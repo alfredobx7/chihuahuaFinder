@@ -100,4 +100,18 @@ Run the lint check and the tests before every commit:
 .\.venv\Scripts\python.exe -m public_site.test_app
 ```
 
-Each test prints `OK` when it passes.
+Each test prints `OK` when it passes. The game has its own test, which needs Node.js:
+
+```powershell
+node game/test_engine.js
+```
+
+## Never push to main
+
+Every change goes through a pull request. A hook in `.githooks/` stops any push to `main`. Turn it on once in every new clone:
+
+```powershell
+git config core.hooksPath .githooks
+```
+
+To block it on GitHub as well, add a branch rule for `main` under **Settings → Rules → Rulesets** that requires a pull request.
