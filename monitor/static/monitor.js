@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const MISSING = "Not saved for this run. Measured from the next training.";
-const STATIC = !location.pathname.startsWith("/monitor");
+const IS_READ_ONLY_COPY = !location.pathname.startsWith("/monitor");
 let data, chosen = null, shown = "";
 
 function el(tag, text, ...children) {
@@ -178,7 +178,7 @@ function detail(run, index) {
   if (wrong) {
     const far = w => Math.abs(w.score - (w.file.startsWith("chihuahua/") ? 1 : 0));
     for (const w of [...wrong].sort((a, b) => far(b) - far(a))) {
-      if (STATIC) {
+      if (IS_READ_ONLY_COPY) {
         photos.append(el("figure", null, el("figcaption", `${w.file.split("/").pop()}: guessed ${(100 * w.score).toFixed(1)}% chihuahua`)));
         continue;
       }
@@ -203,12 +203,12 @@ async function post(url) {
 }
 
 function publishPanel() {
-  if (STATIC) {
+  if (IS_READ_ONLY_COPY) {
     $("trainButton").hidden = $("publishButton").hidden = true;
     $("publishNote").textContent = `Read-only copy, updated ${when({ time: data.exported })}. Train and publish on the training computer.`;
   }
   const ready = data.runs.filter(done), run = ready.at(-1), now = data.published;
-  if (STATIC) return;
+  if (IS_READ_ONLY_COPY) return;
   const train = $("trainButton");
   train.disabled = running();
   train.title = running() ? "A training is running." : "";
@@ -251,7 +251,7 @@ function draw() {
 
 async function refresh() {
   try {
-    const text = await (await fetch(STATIC ? "data.json" : "/monitor/data")).text();
+    const text = await (await fetch(IS_READ_ONLY_COPY ? "data.json" : "/monitor/data")).text();
     if (text !== shown) {
       data = JSON.parse(text);
       const key = JSON.stringify([data.published?.time, data.runs.map(r => [r.time, r.losses?.length, r.epochs?.length, done(r), r.error])]);

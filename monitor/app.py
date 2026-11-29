@@ -50,7 +50,7 @@ def remember_key(response):
 
 def busy():
     try:
-        return time.time() - json.loads(PROGRESS_FILE.read_text(encoding="utf-8"))["updated"] < terminal.SILENT
+        return time.time() - json.loads(PROGRESS_FILE.read_text(encoding="utf-8"))["updated"] < terminal.SECONDS_BEFORE_STALLED
     except (OSError, ValueError, KeyError):
         return training is not None and training.poll() is None
 

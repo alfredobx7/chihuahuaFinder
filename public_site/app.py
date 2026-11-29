@@ -8,11 +8,14 @@ from model.network import ROOT, load_image, load_model, predict
 
 MODEL_FILE = ROOT / "published.pt"
 
-Image.MAX_IMAGE_PIXELS = 16_000_000
-working = threading.BoundedSemaphore(2)
+PIXELS_BEFORE_WARNING_REFUSED_AT_DOUBLE = 16_000_000
+MAX_PARALLEL_PREDICTIONS = 2
+MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+Image.MAX_IMAGE_PIXELS = PIXELS_BEFORE_WARNING_REFUSED_AT_DOUBLE
+parallel_predictions = threading.BoundedSemaphore(MAX_PARALLEL_PREDICTIONS)
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 15 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
 cache = {}
 
 
@@ -36,7 +39,7 @@ def classify():
     if file is None:
         return jsonify(error="No photo was sent."), 400
     content = file.read()
-    with working:
+    with parallel_predictions:
         try:
             img = load_image(io.BytesIO(content))
         except Image.DecompressionBombError:

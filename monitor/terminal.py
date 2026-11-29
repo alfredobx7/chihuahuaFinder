@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 HERE = Path(__file__).resolve().parent
 GOAL = 90
-SILENT = 120
+SECONDS_BEFORE_STALLED = 120
 MODEL_NAME, PUBLISHED_NAME, RECORD_NAME = "chihuahua.pt", "published.pt", "published.json"
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 TABS = ["Overview", "Run", "Weights", "Errors", "Log"]
@@ -35,7 +35,7 @@ def clip(line, width):
     return BASE + "".join(out) + BASE
 
 
-def safe(text):
+def strip_control_codes(text):
     return "".join(c if c.isprintable() else " " for c in str(text))
 
 
@@ -120,7 +120,7 @@ def candidate(runs):
 
 
 def training_now(runs):
-    return bool(runs) and "now" in runs[-1] and time.time() - runs[-1]["updated"] < SILENT
+    return bool(runs) and "now" in runs[-1] and time.time() - runs[-1]["updated"] < SECONDS_BEFORE_STALLED
 
 
 def publish(runs, root=ROOT):
@@ -293,7 +293,7 @@ def status(run, width):
     if now is None:
         return []
     age = time.time() - run["updated"]
-    if age > SILENT:
+    if age > SECONDS_BEFORE_STALLED:
         return [paint(INVERSE, f"Stopped? The training from {clock(run)} has written nothing for {duration(age)}.")]
     epoch, planned = len(run.get("losses", [])), run.get("planned")
     if planned is None:
@@ -342,7 +342,7 @@ def overview(runs, pick, width):
             cells = "  ".join(" " * (8 - len(percent(m[k]))) + graded(m[k]) for k in ("found", "correct"))
             tail = f"{cells}  {percent(m['right']):>8}  {r['tested'] - r['right']:>4} of {r['tested']:<4}  {duration(r.get('seconds'))}"
         elif "error" in r:
-            tail = paint(INVERSE, "failed: " + safe(r["error"]))
+            tail = paint(INVERSE, "failed: " + strip_control_codes(r["error"]))
         else:
             tail = paint(BOLD, "running")
         out.append(f"{head}  {loss:>9}  {tail}")
@@ -382,7 +382,7 @@ def detail(run, width):
                 f"  Correct yes answers: {run['found']} of {run['yes']} ({graded(m['correct'])}), false yes {m['false_yes']}",
                 f"  Right overall:       {run['right']} of {run['tested']} ({percent(m['right'])})"]
     if "error" in run:
-        out += ["", paint(INVERSE, "  Failed: " + safe(run["error"]))]
+        out += ["", paint(INVERSE, "  Failed: " + strip_control_codes(run["error"]))]
     return out
 
 
@@ -424,11 +424,11 @@ def errors(run, width):
         kinds[kind] = kinds.get(kind, 0) + 1
     out.append(paint(DIM, "  Count per kind (read from the file name)"))
     for kind, n in sorted(kinds.items(), key=lambda k: -k[1]):
-        out.append(f"  {safe(kind)[:28]:<28} {'█' * min(n, 40)}{'+' if n > 40 else ''} {n}")
+        out.append(f"  {strip_control_codes(kind)[:28]:<28} {'█' * min(n, 40)}{'+' if n > 40 else ''} {n}")
     out += ["", paint(DIM, "  Worst first: how far the model was from the right answer")]
     for w in sorted(wrong, key=lambda w: -abs(w["score"] - w["file"].startswith("chihuahua/"))):
         truth = "chihuahua" if w["file"].startswith("chihuahua/") else "not chihuahua"
-        out.append(f"  guessed {100 * w['score']:>5.1f} % chihuahua, right answer: {truth:<15} {safe(w['file'])}")
+        out.append(f"  guessed {100 * w['score']:>5.1f} % chihuahua, right answer: {truth:<15} {strip_control_codes(w['file'])}")
     return out
 
 
@@ -436,7 +436,7 @@ def raw_log(run, width):
     text = run.get("log")
     if text is None:
         return [title("Log", width), paint(DIM, "  The full log is saved when the run is finished.")]
-    return [title("Log", width)] + ["  " + safe(line) for line in text.splitlines()]
+    return [title("Log", width)] + ["  " + strip_control_codes(line) for line in text.splitlines()]
 
 
 def screen(runs, pick, tab, width):
@@ -515,7 +515,7 @@ def interactive():
                     try:
                         notice = [paint("1;7", f" Published run {publish(runs)}. The public page uses it from the next photo. ")]
                     except (ValueError, OSError) as e:
-                        notice = [paint(INVERSE, " Not published: " + safe(e) + " ")]
+                        notice = [paint(INVERSE, " Not published: " + strip_control_codes(e) + " ")]
             elif key in ("p", "t"):
                 asking, notice = {"p": "publish", "t": "train"}[key], None
             elif key in ("q", "\x1b", "\x03"):

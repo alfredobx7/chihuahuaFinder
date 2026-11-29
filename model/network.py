@@ -9,7 +9,7 @@ from torchvision.models import MobileNet_V3_Small_Weights, mobilenet_v3_small
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_FILE = ROOT / "chihuahua.pt"
 WEIGHTS = MobileNet_V3_Small_Weights.DEFAULT
-FORMATS = ("JPEG", "PNG", "WEBP", "BMP")
+SAFE_IMAGE_FORMATS = ("JPEG", "PNG", "WEBP", "BMP")
 normalize = T.Normalize(WEIGHTS.transforms().mean, WEIGHTS.transforms().std)
 preprocess = T.Compose([T.Resize((224, 224)), T.ToTensor(), normalize])
 
@@ -21,7 +21,7 @@ def build_model(pretrained):
 
 
 def load_image(source):
-    with Image.open(source, formats=FORMATS) as img:
+    with Image.open(source, formats=SAFE_IMAGE_FORMATS) as img:
         return ImageOps.exif_transpose(img).convert("RGB")
 
 

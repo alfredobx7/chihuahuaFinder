@@ -97,10 +97,15 @@ import subprocess
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     d = Path(d)
     (d / "training").mkdir()
-    (d / "training/train.py").write_text("import time; time.sleep(30)")
+    (d / "training/train.py").write_text("import pathlib, time; pathlib.Path('started').write_text('yes'); time.sleep(30)")
     process = t.start_training(d)
     try:
         assert t.training_now(t.load(d)) and "starting" in t.ANSI.sub("", t.status(t.load(d)[-1], 60)[0])
+        for _ in range(100):
+            if (d / "started").exists():
+                break
+            time.sleep(0.1)
+        assert (d / "started").exists(), "start_training did not run training.train"
     finally:
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
 print("OK")
