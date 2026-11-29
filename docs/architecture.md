@@ -70,7 +70,7 @@ The network is MobileNetV3 Small with weights pretrained on ImageNet. Its last l
 - **The key is remembered in a cookie.** The cookie is `HttpOnly` and `SameSite=Strict`. It is set only for a valid key, and it never follows a request from another website.
 - **Requests from other websites are refused.** Starting a training or publishing needs the `X-Chihuahua` header, which another website cannot send.
 - **The public page is a separate app.** What does not exist in it cannot be reached from outside. It accepts at most about 32 million pixels, enough for a 24 MP phone photo, and checks at most two photos at a time.
-- **The Vercel copy has no paths.** Paths on the training computer show the user name, so the export removes them. Pillow writes paths with double backslashes, so both forms are removed.
+- **The Vercel copy has no paths.** Paths on the training computer show the user name, so the export removes the project folder and the home folder. Pillow writes paths with double backslashes, so both forms are removed. The project folder alone was not enough: an export from a second checkout left every path in. `lint/no_local_paths.py` fails if a path or the user name is still in `dashboard/`.
 
 ## The Vercel copy
 

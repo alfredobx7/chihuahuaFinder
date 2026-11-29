@@ -86,10 +86,10 @@ with tempfile.TemporaryDirectory() as d:
     t.load, t.publish = old_load, old_publish
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)
-    (d / "history.jsonl").write_text(json.dumps({**OLD, "log": f"Fel: {d}{os.sep}data{os.sep}a.jpg " + repr(str(d))}) + "\n")
+    (d / "history.jsonl").write_text(json.dumps({**OLD, "log": f"Fel: {d}{os.sep}data{os.sep}a.jpg " + repr(str(d)) + f" {Path.home()}{os.sep}other{os.sep}b.jpg " + repr(str(Path.home()))}) + "\n")
     t.export_dashboard(d)
     out = json.loads((d / "dashboard/data.json").read_text(encoding="utf-8"))
-    assert out["runs"][0]["metrics"]["found"] == 75 and "Temp" not in out["runs"][0]["log"]
+    assert out["runs"][0]["metrics"]["found"] == 75 and Path.home().name not in out["runs"][0]["log"]
     assert 'href="monitor.css"' in (d / "dashboard/index.html").read_text()
     assert (d / "dashboard/monitor.js").read_text() == (t.HERE / "static/monitor.js").read_text()
 

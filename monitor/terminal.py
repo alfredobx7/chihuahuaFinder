@@ -163,6 +163,13 @@ def dashboard_data(root=ROOT):
             "status": ANSI.sub("", " ".join(status(runs[-1], 0)[:1])) if runs else ""}
 
 
+def without_local_paths(text, root):
+    for folder, replacement in ((root, ""), (Path.home(), "~")):
+        for form in (str(folder), str(folder).replace("\\", "\\\\")):
+            text = text.replace(form, replacement)
+    return text
+
+
 def export_dashboard(root=ROOT):
     out = root / "dashboard"
     out.mkdir(exist_ok=True)
@@ -170,8 +177,7 @@ def export_dashboard(root=ROOT):
     data.update(status="", exported=datetime.now().astimezone().isoformat(timespec="seconds"))
     for run in data["runs"]:
         if run.get("log"):
-            for form in (str(root), str(root).replace("\\", "\\\\")):
-                run["log"] = run["log"].replace(form, "")
+            run["log"] = without_local_paths(run["log"], root)
     page = (HERE / "monitor.html").read_text(encoding="utf-8")
     page = page.replace('href="/static/monitor.css"', 'href="monitor.css"').replace('src="/static/monitor.js"', 'src="monitor.js"')
     (out / "index.html").write_text(page, encoding="utf-8", newline="\n")

@@ -9,7 +9,7 @@
 | `dataset/` | `sort_images.py`: sorts a dataset by file name. `test_sort_images.py` |
 | `monitor/` | `app.py`: the training dashboard. `terminal.py`: the terminal view, runs, publishing and the Vercel export. `monitor.html`, `static/`. `test_app.py`, `test_terminal.py` |
 | `public_site/` | `app.py`: the public page. `public.html`, `static/`. `test_app.py` |
-| `lint/` | `no_comments.py`: fails on comments and docstrings. `test_no_comments.py` |
+| `lint/` | `no_comments.py`: fails on comments and docstrings. `no_local_paths.py`: fails on a path from this computer in `dashboard/`. A test for each |
 | `dashboard/` | The read-only copy for Vercel, written by the export |
 | `data/` | The images. `chihuahua/` and `inte_chihuahua/`, each with an optional `train_only/` |
 | `docs/` | This reference and the architecture explanation |
@@ -39,6 +39,7 @@
 | `python -m monitor.terminal --export` | Writes `dashboard/` |
 | `python -m public_site.app` | Starts the public page on port 8000 |
 | `python -m lint.no_comments` | Lists comments and docstrings and exits with 1 if it finds any |
+| `python -m lint.no_local_paths` | Lists files in `dashboard/` that hold a path or the user name from this computer, and exits with 1 if it finds any |
 
 ## Terminal keys
 
