@@ -36,7 +36,9 @@ assert client.get("/game").status_code in (301, 308)
 for script in ("engine.js", "main.js", "scenery.js", "landscapes.js", "dog.js", "dog_painter.js", "clothes.js", "obstacles.js"):
     assert client.get(f"/game/{script}").mimetype == "text/javascript", script
 assert client.get("/game/game.css").mimetype == "text/css"
-for blocked in ("/game/test_engine.js", "/game/../public_site/app.py", "/game/..%2Fpublic_site%2Fapp.py", "/game/missing.js"):
+assert page.headers["X-Content-Type-Options"] == "nosniff"
+for blocked in ("/game/test_engine.js", "/game/Test_engine.js", "/game/TEST_engine.js", "/game/./test_engine.js",
+                "/game/engine.JS", "/game/../public_site/app.py", "/game/..%2Fpublic_site%2Fapp.py", "/game/missing.js"):
     assert client.get(blocked).status_code == 404, blocked
 assert b'href="game/"' in client.get("/").data
 public_app.MODEL_FILE = Path("missing")
