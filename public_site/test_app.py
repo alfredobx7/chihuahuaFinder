@@ -30,6 +30,15 @@ assert send(b"0" * 16_000_000).status_code == 413
 assert client.post("/predict").status_code == 400
 for path in ("/train", "/history", "/feedback", "/image/a.jpg"):
     assert client.get(path).status_code == 404
+page = client.get("/game/")
+assert page.status_code == 200 and b"Chihuahua Run" in page.data
+assert client.get("/game").status_code in (301, 308)
+assert client.get("/game/engine.js").mimetype == "text/javascript"
+assert client.get("/game/main.js").mimetype == "text/javascript"
+assert client.get("/game/game.css").mimetype == "text/css"
+for blocked in ("/game/test_engine.js", "/game/../public_site/app.py", "/game/..%2Fpublic_site%2Fapp.py", "/game/missing.js"):
+    assert client.get(blocked).status_code == 404, blocked
+assert b'href="game/"' in client.get("/").data
 public_app.MODEL_FILE = Path("missing")
 assert send(picture("JPEG")).status_code == 503
 print("OK")

@@ -1,5 +1,6 @@
 import io
 import threading
+from pathlib import Path
 
 from flask import Flask, jsonify, request, send_from_directory
 from PIL import Image
@@ -7,6 +8,8 @@ from PIL import Image
 from model.network import ROOT, load_image, load_model, predict
 
 MODEL_FILE = ROOT / "published.pt"
+GAME_FOLDER = ROOT / "game"
+GAME_FILE_TYPES = {".js": "text/javascript", ".css": "text/css", ".html": "text/html"}
 
 PIXELS_BEFORE_WARNING_REFUSED_AT_DOUBLE = 16_000_000
 MAX_PARALLEL_PREDICTIONS = 2
@@ -48,6 +51,16 @@ def classify():
             return jsonify(error="That photo could not be read. Use a JPG, PNG, WebP or BMP file."), 400
         p = predict(current_model(), img)
     return jsonify(chihuahua=p >= 0.5, probability=p)
+
+
+@app.get("/game/")
+@app.get("/game/<path:name>")
+def game(name="index.html"):
+    if name.startswith("test_"):
+        return jsonify(error="Not found."), 404
+    response = send_from_directory(GAME_FOLDER, name)
+    response.mimetype = GAME_FILE_TYPES.get(Path(name).suffix, response.mimetype)
+    return response
 
 
 @app.errorhandler(413)
