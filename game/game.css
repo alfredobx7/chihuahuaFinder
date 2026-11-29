@@ -1,4 +1,4 @@
-:root { --bg: #f7f7f5; --ink: #171c19; --soft: #61675f; --line: #dedfd9; --accent: #b93e18; --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif; }
+:root { --bg: #f7f7ef; --ink: #27372d; --soft: #61675f; --line: #dedfd9; --accent: #b93e18; --display: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 a { color: inherit; text-decoration: none; }
@@ -12,12 +12,13 @@ p, h1, h2, h3 { margin: 0; }
 .brand img { filter: brightness(0) saturate(100%) invert(35%) sepia(92%) saturate(1776%) hue-rotate(347deg) brightness(95%) contrast(88%); }
 .back { font-size: 12px; padding: 12px 0; }
 .intro { text-align: center; padding: 45px 0 37px; }
-.eyebrow { font: 10px/1.5 ui-monospace, Consolas, monospace; letter-spacing: 1.8px; }
-h1, h2, h3 { font-family: var(--serif); font-weight: 400; }
+.eyebrow { font: 700 10px/1.5 "Segoe UI", system-ui, sans-serif; letter-spacing: 1px; }
+.intro .eyebrow { display: inline-block; background: #f5d4b4; border: 1px solid #e7bd94; border-radius: 9px; padding: 6px 12px; transform: rotate(-2deg); }
+h1, h2, h3 { font-family: var(--display); font-weight: 800; }
 h1 { font-size: clamp(53px, 6vw, 76px); line-height: .98; letter-spacing: -2px; margin: 16px 0 19px; }
-h1 em { font-weight: 400; color: #627267; }
+h1 em { font-style: normal; color: #4c6c51; box-shadow: inset 0 -.18em #e4d9a9; }
 .intro > p:last-child { color: var(--soft); font-size: 13px; }
-.game-window { padding: 25px 28px 17px; border-radius: 14px; background: #bacbd2 url("../static/landscape.svg") center / cover; }
+.game-window { padding: 25px 28px 17px; border-radius: 27px; background: #bacbd2 url("../static/landscape.svg") center / cover; }
 .game-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 20px; }
 .game-heading .eyebrow { color: #3e5256; font-size: 8px; }
 h2 { font-size: 31px; letter-spacing: -1px; margin-top: 4px; }
@@ -37,5 +38,5 @@ h3 { font-size: 24px; letter-spacing: -.6px; margin: 7px 0 3px; }
 footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; border-top: 1px solid var(--line); padding: 25px 0; font-size: 11px; }
 footer > span { color: var(--soft); }
 @media (max-width: 800px) { .site-header, main, footer { width: calc(100% - 40px); } .game-window { padding: 20px 16px 16px; } .game-heading { gap: 12px; } .scores { gap: 16px; } .scores strong { font-size: 20px; } }
-@media (max-width: 550px) { .site-header, main, footer { width: calc(100% - 28px); } .site-header { min-height: 75px; gap: 14px; } .brand { font-size: 15px; gap: 5px; } .brand img { width: 24px; height: 24px; } .back { font-size: 10px; text-align: right; max-width: 115px; } .intro { padding: 36px 0 30px; } h1 { font-size: 55px; } .intro > p:last-child { font-size: 12px; max-width: 28ch; margin: 0 auto; } .game-heading { flex-wrap: wrap; } .game-heading .eyebrow { font-size: 7px; } h2 { font-size: 25px; } .scores { gap: 15px; } .scores strong { font-size: 17px; } .scores span { font-size: 8px; } .game-window { padding: 18px 10px 13px; } .controls { font-size: 10px; flex-wrap: wrap; gap: 8px; } .controls > span { font-size: 9px; } .journey { grid-template-columns: 1fr; gap: 17px; margin-top: 25px; } .journey > div { padding-top: 12px; } h3 { font-size: 25px; display: inline; margin-left: 12px; } .journey p { margin-top: 4px; } footer { flex-direction: column; align-items: start; gap: 8px; } }
+@media (max-width: 550px) { .site-header, main, footer { width: calc(100% - 28px); } .site-header { min-height: 75px; gap: 14px; } .brand { font-size: 15px; gap: 5px; } .brand img { width: 24px; height: 24px; } .back { font-size: 10px; text-align: right; max-width: 115px; } .intro { padding: 36px 0 30px; } h1 { font-size: clamp(35px, 9.5vw, 50px); } .intro > p:last-child { font-size: 12px; max-width: 28ch; margin: 0 auto; } .game-heading { flex-wrap: wrap; } .game-heading .eyebrow { font-size: 7px; } h2 { font-size: 25px; } .scores { gap: 15px; } .scores strong { font-size: 17px; } .scores span { font-size: 8px; } .game-window { padding: 18px 10px 13px; } .controls { font-size: 10px; flex-wrap: wrap; gap: 8px; } .controls > span { font-size: 9px; } .journey { grid-template-columns: 1fr; gap: 17px; margin-top: 25px; } .journey > div { padding-top: 12px; } h3 { font-size: 25px; display: inline; margin-left: 12px; } .journey p { margin-top: 4px; } footer { flex-direction: column; align-items: start; gap: 8px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
