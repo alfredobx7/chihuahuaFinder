@@ -29,7 +29,7 @@ only, never for the test. Put images there that the base network may already hav
 Stanford Dogs), so the test result stays honest.
 
 ```powershell
-.\.venv\Scripts\python.exe train.py
+.\.venv\Scripts\python.exe -m training.train
 ```
 
 The first run downloads about 10 MB of pretrained weights. About 20% of the
@@ -43,7 +43,7 @@ example in [Oxford-IIIT Pet](https://www.robots.ox.ac.uk/~vgg/data/pets/) (CC BY
 photo copyright stays with the owners):
 
 ```powershell
-.\.venv\Scripts\python.exe sort_images.py "$HOME\Downloads\images.tar.gz" --per-breed 6
+.\.venv\Scripts\python.exe -m dataset.sort_images "$HOME\Downloads\images.tar.gz" --per-breed 6
 ```
 
 Chihuahuas are copied to `data/chihuahua`, every other breed to `data/inte_chihuahua`.
@@ -56,7 +56,7 @@ A separate page for visitors (`public.html`, `static/public.css`). It only answe
 history and saves no photos.
 
 ```powershell
-.\.venv\Scripts\python.exe public_app.py
+.\.venv\Scripts\python.exe -m public_site.app
 ```
 
 It uses `published.pt`, a locked copy of the model. Training never changes it: train with **Train on all images** or **T**, and click **Publish** on the training
@@ -70,7 +70,7 @@ checked at a time. `app.py` is the private training page: never put it online.
 
 `dashboard/` is a read-only copy of the training monitor: results, charts, errors and logs, but
 no buttons and no images. It is updated after every training and every publish (or with
-`python terminal.py --export`). Commit and push `dashboard/` to update Vercel.
+`python -m monitor.terminal --export`). Commit and push `dashboard/` to update Vercel.
 
 Vercel settings: **Root Directory** `dashboard`, **Framework Preset** `Other`, no build command.
 The copy has no key: anyone with the Vercel address can read it.
@@ -88,7 +88,7 @@ Shows every run, results over time, errors, weight changes and logs, and follows
 training while it runs. Everything comes from `history.jsonl` and `progress.json`.
 
 ```powershell
-.\.venv\Scripts\python.exe terminal.py
+.\.venv\Scripts\python.exe -m monitor.terminal
 ```
 
 The same values are on the web page http://127.0.0.1:5000/monitor while `app.py` runs.

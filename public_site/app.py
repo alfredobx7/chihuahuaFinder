@@ -8,7 +8,7 @@ import threading
 from flask import Flask, jsonify, request, send_from_directory
 from PIL import Image
 
-from model import ROOT, load_image, load_model, predict
+from model.network import ROOT, load_image, load_model, predict
 
 # Den låsta modellen. Ändras bara när någon trycker P i terminal.py, aldrig av en träning.
 MODEL_FILE = ROOT / "published.pt"
@@ -35,7 +35,7 @@ def current_model():
 
 @app.get("/")
 def index():
-    return send_from_directory(ROOT, "public.html")
+    return send_from_directory(app.root_path, "public.html")
 
 
 @app.post("/predict")

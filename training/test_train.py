@@ -1,18 +1,12 @@
-"""Tester för uppdelning, bildkontroll, träningsdashboarden och sortering. Kör: python test_core.py"""
 import io
-import json
 import random
-import sys
 import tempfile
-import time
 from pathlib import Path
 
 from PIL import Image
 
-import app
-import model
-import sort_images
-import train
+from model import network as model
+from training import train
 
 
 def picture(color, fmt="JPEG"):
@@ -61,40 +55,4 @@ try:
     raise AssertionError("samma bild i båda mapparna passerade")
 except SystemExit:
     pass
-
-# Träningsdashboarden.
-app.PROGRESS_FILE = tmp / "progress.json"
-client, H = app.app.test_client(), {"X-Chihuahua": "1"}
-# Utan nyckel finns ingenting, inte ens sidan.
-for path in ("/", "/monitor", "/monitor/data", "/image/chihuahua/a.jpg", "/static/monitor.js"):
-    assert client.get(path).status_code == 404, path
-assert client.get("/monitor?key=fel").status_code == 404
-assert client.post("/train", headers=H).status_code == 404
-# Med nyckeln i länken sätts en kaka, och sedan fungerar allt utan nyckel i adressen.
-first = client.get("/monitor?key=" + app.KEY)
-assert first.status_code == 200 and "HttpOnly" in first.headers["Set-Cookie"] and "SameSite=Strict" in first.headers["Set-Cookie"]
-assert client.get("/monitor/data").status_code == 200 and first.headers["Referrer-Policy"] == "no-referrer"
-assert client.get("/").headers["Location"] == "/monitor"
-assert app.secret_key() == app.KEY  # en befintlig nyckel skrivs aldrig över
-assert client.post("/train").status_code == 403  # utan rubriken
-app.PROGRESS_FILE.write_text(json.dumps({"updated": time.time()}))
-assert client.post("/train", headers=H).status_code == 409  # ingen andra träning
-app.PROGRESS_FILE.unlink()
-for gone in ("/predict", "/feedback"):
-    assert client.post(gone, headers=H).status_code in (404, 405), gone  # gamla sidan är borta
-
-# Sorteringen: facit ur namnet, och samma namn två gånger stoppar.
-chosen = sort_images.choose(["chihuahua_1.jpg", "Sphynx_2.jpg", "IMG.jpg", "pug_3.png"], None)
-assert chosen == {"chihuahua_1.jpg": "chihuahua", "Sphynx_2.jpg": "inte_chihuahua", "pug_3.png": "inte_chihuahua"}
-assert len(sort_images.choose([f"pug_{i}.jpg" for i in range(50)], 6)) == 6
-src = tmp / "src"
-for sub, color in (("a", 1), ("b", 2)):
-    (src / sub).mkdir(parents=True)
-    (src / sub / "chihuahua_1.jpg").write_bytes(picture((color,) * 3))
-sys.argv = ["sort_images.py", str(src), "--data", str(tmp / "out")]
-try:
-    sort_images.main()
-    raise AssertionError("samma namn passerade")
-except SystemExit as e:
-    assert "flera gånger" in str(e)
 print("OK")

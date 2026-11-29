@@ -8,8 +8,8 @@ import time
 
 from flask import Flask, abort, jsonify, redirect, request, send_from_directory
 
-import terminal
-from model import ROOT
+from model.network import ROOT
+from monitor import terminal
 
 DATA = ROOT / "data"
 PROGRESS_FILE = ROOT / "progress.json"
@@ -71,7 +71,7 @@ def index():
 
 @app.get("/monitor")
 def monitor():
-    return send_from_directory(ROOT, "monitor.html")
+    return send_from_directory(app.root_path, "monitor.html")
 
 
 @app.get("/monitor/data")

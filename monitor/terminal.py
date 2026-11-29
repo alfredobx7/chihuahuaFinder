@@ -15,7 +15,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parents[1]
+HERE = Path(__file__).resolve().parent
 # Samma mål som train.py skriver ut.
 GOAL = 90
 # Inläsning tog 16 s och testet efter ett varv ungefär lika länge; längre tystnad betyder att något stannat.
@@ -123,7 +124,7 @@ def start_training(root=ROOT):
          "updated": time.time()}), encoding="utf-8")
     with (root / "train.log").open("wb") as log:
         # Egen processgrupp: Q eller Ctrl+C här ska inte avbryta träningen. -u så att loggen syns direkt.
-        return subprocess.Popen([sys.executable, "-u", str(root / "train.py")], cwd=root,
+        return subprocess.Popen([sys.executable, "-u", "-m", "training.train"], cwd=root,
                                 stdout=log, stderr=subprocess.STDOUT,
                                 env={**os.environ, "PYTHONIOENCODING": "utf-8"},
                                 creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
@@ -201,11 +202,11 @@ def export_dashboard(root=ROOT):
             # Felmeddelanden från Pillow skriver sökvägen med dubbla snedstreck, så båda formerna tas bort.
             for form in (str(root), str(root).replace("\\", "\\\\")):
                 run["log"] = run["log"].replace(form, "")
-    page = (root / "monitor.html").read_text(encoding="utf-8")
+    page = (HERE / "monitor.html").read_text(encoding="utf-8")
     page = page.replace('href="/static/monitor.css"', 'href="monitor.css"').replace('src="/static/monitor.js"', 'src="monitor.js"')
     (out / "index.html").write_text(page, encoding="utf-8", newline="\n")
     for name in ("monitor.css", "monitor.js"):
-        shutil.copyfile(root / "static" / name, out / name)
+        shutil.copyfile(HERE / "static" / name, out / name)
     (out / "data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
@@ -474,7 +475,7 @@ def raw_log(run, width):
 
 def screen(runs, pick, tab, width):
     if not runs:
-        return ["", "  No training yet. Start with train.py or from the training page."]
+        return ["", "  No training yet. Press T, or run python -m training.train."]
     run = runs[pick]
     return [lambda: overview(runs, pick, width), lambda: detail(run, width), lambda: adjustments(run, width),
             lambda: errors(run, width), lambda: raw_log(run, width)][tab]()

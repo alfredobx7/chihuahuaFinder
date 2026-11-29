@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PIL import Image
 
-import public_app
+from public_site import app as public_app
 
 public_app.MODEL_FILE = Path(__file__)  # finns alltid, så testet når bildkontrollen
 public_app.current_model = lambda: None

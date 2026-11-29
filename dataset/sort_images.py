@@ -12,7 +12,7 @@ import re
 import tarfile
 from pathlib import Path, PurePosixPath
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parents[1]
 # ras_nummer.filtyp. Namn som inte följer mönstret saknar facit och hoppas över.
 NAME = re.compile(r"([A-Za-z][A-Za-z_]*)_\d+\.(?:jpe?g|png|webp|bmp)", re.IGNORECASE)
 

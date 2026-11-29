@@ -17,7 +17,7 @@ from torch import nn
 from torch.utils.data import DataLoader, Dataset
 from torchvision import transforms as T
 
-from model import MODEL_FILE, ROOT, build_model, load_image, normalize, preprocess
+from model.network import MODEL_FILE, ROOT, build_model, load_image, normalize, preprocess
 
 CLASSES = {"inte_chihuahua": 0, "chihuahua": 1}
 # Bilder här används bara till träning. Grundnätverket har sett ImageNet-bilder, och i testet
@@ -246,7 +246,7 @@ def main():
         except OSError:
             pass
         try:
-            import terminal  # här, så att ett fel i kopian aldrig kan stoppa själva träningen
+            from monitor import terminal  # här, så att ett fel i kopian aldrig kan stoppa själva träningen
             terminal.export_dashboard(args.out.parent)
         except Exception as e:
             print(f"Kunde inte uppdatera dashboard/: {e}")

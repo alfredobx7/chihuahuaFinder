@@ -5,7 +5,7 @@ import tempfile
 import time
 from pathlib import Path
 
-import terminal as t
+from monitor import terminal as t
 
 OLD = {"time": "2026-01-01T10:00:00+01:00", "images": {"chihuahua": 10, "inte_chihuahua": 30}, "trained": 32,
        "losses": [0.5, 0.25], "found": 3, "real": 4, "yes": 6, "right": 4, "tested": 8, "seconds": None, "log": "a\x1b[2Jb",
@@ -75,7 +75,7 @@ with tempfile.TemporaryDirectory() as d:
     shown = " ".join(t.ANSI.sub("", x) for x in t.confirm_lines([OLD, NEW], d))
     assert "PUBLISH RUN 2" in shown and "Below the 90 % goal" in shown and "(run 2)" in shown
 # Samma publicering via träningssidan, med rubriken som stoppar andra webbplatser.
-import app
+from monitor import app
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)
     old_load, old_publish = t.load, t.publish
@@ -90,21 +90,19 @@ with tempfile.TemporaryDirectory() as d:
 # Kopian för Vercel: samma siffror, inga sökvägar med användarnamn.
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)
-    (d / "static").mkdir()
-    for name in ("monitor.css", "monitor.js"):
-        (d / "static" / name).write_text("x")
-    (d / "monitor.html").write_text('<link href="/static/monitor.css"><script src="/static/monitor.js"></script>')
     (d / "history.jsonl").write_text(json.dumps({**OLD, "log": f"Fel: {d}{os.sep}data{os.sep}a.jpg " + repr(str(d))}) + "\n")
     t.export_dashboard(d)
     out = json.loads((d / "dashboard/data.json").read_text(encoding="utf-8"))
     assert out["runs"][0]["metrics"]["found"] == 75 and "Temp" not in out["runs"][0]["log"]
     assert 'href="monitor.css"' in (d / "dashboard/index.html").read_text()
+    assert (d / "dashboard/monitor.js").read_text() == (t.HERE / "static/monitor.js").read_text()
 
 # Spärren gäller från första stund, innan train.py själv har hunnit skriva något.
 import subprocess
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     d = Path(d)
-    (d / "train.py").write_text("import time; time.sleep(30)")
+    (d / "training").mkdir()
+    (d / "training/train.py").write_text("import time; time.sleep(30)")
     process = t.start_training(d)
     try:
         assert t.training_now(t.load(d)) and "starting" in t.ANSI.sub("", t.status(t.load(d)[-1], 60)[0])

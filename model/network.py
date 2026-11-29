@@ -7,7 +7,7 @@ from torch import nn
 from torchvision import transforms as T
 from torchvision.models import MobileNet_V3_Small_Weights, mobilenet_v3_small
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parents[1]
 MODEL_FILE = ROOT / "chihuahua.pt"
 WEIGHTS = MobileNet_V3_Small_Weights.DEFAULT
 # Pillow kan starta andra program för vissa format (EPS), och bilderna kommer från nätet.
