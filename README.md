@@ -4,14 +4,6 @@
 
 <p align="center">🐾 🐕 🐾</p>
 
-# ChihuahuaFinder
-
-# ChihuahuaFinder
-
-
-
-
-
 
 # Chihuahua or not?
 
