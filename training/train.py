@@ -242,11 +242,6 @@ def recorded(model_file, body, **fields):
             progress.unlink(missing_ok=True)
         except OSError:
             pass
-        try:
-            from monitor import terminal
-            terminal.export_dashboard(model_file.parent)
-        except Exception as e:
-            print(f"Kunde inte uppdatera dashboard/: {e}")
 
 
 def run(args, entry, save_progress):

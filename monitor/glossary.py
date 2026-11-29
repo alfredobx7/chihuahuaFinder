@@ -51,7 +51,6 @@ GLOSSARY = (
         ("chihuahua.pt", "The model that the latest training saved."),
         ("Publish", "Makes the model of a run the one the public page uses. A training never does this on its own."),
         ("published.pt", "The copy of the model that the public page uses."),
-        ("Dashboard on Vercel", "A read-only copy of these numbers online, without buttons."),
         ("Training log", "What happened while the model learned: images read, epochs and loss."),
         ("Test log", "What happened on the test images: the results and every wrong answer."),
         ("Full log", "Both logs together, in the order things happened."),

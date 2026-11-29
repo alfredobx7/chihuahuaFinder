@@ -72,17 +72,7 @@ The public page uses `published.pt`, a locked copy of the model. Training never 
 .\.venv\Scripts\python.exe -m public_site.app
 ```
 
-Open `http://127.0.0.1:8000`. Never put `monitor.app` online. It can start trainings and publish models.
-
-## Update the dashboard on Vercel
-
-`dashboard/` is a read-only copy of the training dashboard. Every training and every publish rewrites it. Run `python -m lint.no_local_paths` before you commit it: the folder is public, and the check fails if a path from your computer is in it. Then commit and push `dashboard/` to update Vercel. To write it by hand:
-
-```powershell
-.\.venv\Scripts\python.exe -m monitor.terminal --export
-```
-
-In Vercel, set **Root Directory** to `dashboard` and **Framework Preset** to `Other`.
+Open `http://127.0.0.1:8000`. Never put `monitor.app` online: the training dashboard only runs on this computer. It can start trainings and publish models.
 
 ## Run the checks
 
@@ -91,8 +81,6 @@ Run the lint check and the tests before every commit:
 ```powershell
 .\.venv\Scripts\python.exe -m lint.no_comments
 .\.venv\Scripts\python.exe -m lint.test_no_comments
-.\.venv\Scripts\python.exe -m lint.no_local_paths
-.\.venv\Scripts\python.exe -m lint.test_no_local_paths
 .\.venv\Scripts\python.exe -m training.test_train
 .\.venv\Scripts\python.exe -m dataset.test_sort_images
 .\.venv\Scripts\python.exe -m monitor.test_app

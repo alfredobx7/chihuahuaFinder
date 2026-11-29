@@ -91,16 +91,7 @@ with tempfile.TemporaryDirectory() as d:
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)
     (d / "history.jsonl").write_text(json.dumps({**OLD, "log": f"Fel: {d}{os.sep}data{os.sep}a.jpg " + repr(str(d)) + f" {Path.home()}{os.sep}other{os.sep}b.jpg " + repr(str(Path.home()))}) + "\n")
-    t.export_dashboard(d)
-    out = json.loads((d / "dashboard/data.json").read_text(encoding="utf-8"))
-    assert out["runs"][0]["metrics"]["found"] == 75 and Path.home().name not in out["runs"][0]["log"]
-    assert 'href="monitor.css"' in (d / "dashboard/index.html").read_text()
-    with (d / "history.jsonl").open("a") as history:
-        history.write(json.dumps({**FAILED, "error": f"No such file: {d}{os.sep}chihuahua.pt"}) + "\n")
-    t.export_dashboard(d)
-    exported_error = json.loads((d / "dashboard/data.json").read_text(encoding="utf-8"))["runs"][-1]["error"]
-    assert str(d) not in exported_error and "chihuahua.pt" in exported_error, exported_error
-    assert (d / "dashboard/monitor.js").read_text() == (t.HERE / "static/monitor.js").read_text()
+    assert t.dashboard_data(d)["runs"][0]["metrics"]["found"] == 75
 
 import subprocess
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
@@ -171,7 +162,6 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)
     (d / "history.jsonl").write_text(json.dumps({**OLD, "log": f"a {d}{os.sep}x\nResultat på testbilder\nFel: {d}{os.sep}y"}) + "\n", encoding="utf-8")
-    t.export_dashboard(d)
-    logs = json.loads((d / "dashboard/data.json").read_text(encoding="utf-8"))["runs"][0]["logs"]
-    assert logs == {"training": f"a {os.sep}x", "test": f"Resultat på testbilder\nFel: {os.sep}y"}
+    logs = t.dashboard_data(d)["runs"][0]["logs"]
+    assert logs == {"training": f"a {d}{os.sep}x", "test": f"Resultat på testbilder\nFel: {d}{os.sep}y"}
 print("OK")

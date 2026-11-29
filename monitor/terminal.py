@@ -155,10 +155,6 @@ def publish(runs, root=ROOT):
     record = {"time": datetime.now().astimezone().isoformat(timespec="seconds"), "run": run["time"],
               "metrics": metrics(run)}
     (root / RECORD_NAME).write_text(json.dumps(record), encoding="utf-8")
-    try:
-        export_dashboard(root)
-    except Exception:
-        pass
     return runs.index(run) + 1
 
 
@@ -171,32 +167,6 @@ def dashboard_data(root=ROOT):
     record = published(root)
     return {"runs": runs, "goal": GOAL, "published": record and {**record, "number": number_of(runs, record)},
             "status": ANSI.sub("", " ".join(status(runs[-1], 0)[:1])) if runs else ""}
-
-
-def without_local_paths(text, root):
-    for folder, replacement in ((root, ""), (Path.home(), "~")):
-        for form in (str(folder), str(folder).replace("\\", "\\\\")):
-            text = text.replace(form, replacement)
-    return text
-
-
-def export_dashboard(root=ROOT):
-    out = root / "dashboard"
-    out.mkdir(exist_ok=True)
-    data = dashboard_data(root)
-    data.update(status="", exported=datetime.now().astimezone().isoformat(timespec="seconds"))
-    for run in data["runs"]:
-        if run.get("error"):
-            run["error"] = without_local_paths(run["error"], root)
-        if run.get("log"):
-            run["log"] = without_local_paths(run["log"], root)
-            run["logs"] = {part: text and without_local_paths(text, root) for part, text in run["logs"].items()}
-    page = (HERE / "monitor.html").read_text(encoding="utf-8")
-    page = page.replace('href="/static/monitor.css"', 'href="monitor.css"').replace('src="/static/monitor.js"', 'src="monitor.js"')
-    (out / "index.html").write_text(page, encoding="utf-8", newline="\n")
-    for name in ("monitor.css", "monitor.js"):
-        shutil.copyfile(HERE / "static" / name, out / name)
-    (out / "data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
 def number_of(runs, record):
@@ -589,10 +559,7 @@ def interactive():
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    if "--export" in sys.argv:
-        export_dashboard()
-        print("Wrote dashboard/. Commit and push it to update Vercel.")
-    elif "--once" in sys.argv or not sys.stdout.isatty():
+    if "--once" in sys.argv or not sys.stdout.isatty():
         runs, width = load(), shutil.get_terminal_size((110, 40)).columns
         for tab in range(len(TABS)):
             for line in screen(runs, len(runs) - 1, tab, width):

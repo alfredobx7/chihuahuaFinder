@@ -7,10 +7,9 @@
 | `model/` | `network.py`: the network, `load_image`, `predict`, `MODEL_FILE` |
 | `training/` | `train.py`: the training run. `test_only.py`: scores `chihuahua.pt` on the test images without training. `test_train.py` |
 | `dataset/` | `sort_images.py`: sorts a dataset by file name. `test_sort_images.py` |
-| `monitor/` | `app.py`: the training dashboard. `terminal.py`: the terminal view, runs, publishing and the Vercel export. `runs.py`: test-only runs and the training and test logs. `glossary.py`: the words explained in the terminal's Index view (key 6). `monitor.html`, `static/`. `test_app.py`, `test_terminal.py` |
+| `monitor/` | `app.py`: the training dashboard. `terminal.py`: the terminal view, runs and publishing. `runs.py`: test-only runs and the training and test logs. `glossary.py`: the words explained in the terminal's Index view (key 6). `monitor.html`, `static/`. `test_app.py`, `test_terminal.py` |
 | `public_site/` | `app.py`: the public page. `public.html`, `static/`. `test_app.py` |
-| `lint/` | `no_comments.py`: fails on comments and docstrings. `no_local_paths.py`: fails on a path from this computer in `dashboard/`. A test for each |
-| `dashboard/` | The read-only copy for Vercel, written by the export |
+| `lint/` | `no_comments.py`: fails on comments and docstrings. A test for it |
 | `data/` | The images. `chihuahua/` and `inte_chihuahua/`, each with an optional `train_only/` |
 | `docs/` | This reference and the architecture explanation |
 
@@ -37,10 +36,8 @@
 | `python -m monitor.app` | Starts the training dashboard on port 5000 and prints the link with the key |
 | `python -m monitor.terminal` | Opens the terminal view |
 | `python -m monitor.terminal --once` | Prints every view once and exits |
-| `python -m monitor.terminal --export` | Writes `dashboard/` |
 | `python -m public_site.app` | Starts the public page on port 8000 |
 | `python -m lint.no_comments` | Lists comments and docstrings and exits with 1 if it finds any |
-| `python -m lint.no_local_paths` | Lists files in `dashboard/` that hold a path or the user name from this computer, and exits with 1 if it finds any |
 
 ## Terminal keys
 
