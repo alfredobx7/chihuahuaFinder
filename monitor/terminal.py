@@ -165,7 +165,7 @@ def dashboard_data(root=ROOT):
             result["metrics"] = metrics(result)
         run["logs"] = logs_of(run)
     record = published(root)
-    return {"runs": runs, "goal": GOAL, "published": record and {**record, "number": number_of(runs, record)},
+    return {"runs": runs, "goal": GOAL, "glossary": GLOSSARY,"published": record and {**record, "number": number_of(runs, record)},
             "status": ANSI.sub("", " ".join(status(runs[-1], 0)[:1])) if runs else ""}
 
 

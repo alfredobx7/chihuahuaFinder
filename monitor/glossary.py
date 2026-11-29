@@ -11,7 +11,7 @@ GLOSSARY = (
                        "because the base network may already know them."),
         ("Run", "One training or one test-only run. Each run gets its own row in the table."),
         ("Test-only run (T)", "Checks the latest trained model on the test images again, without training. "
-                              "The model does not change. Shown as T plus a number."),
+                              "The model does not change. Shown as Test plus a number, or T in the terminal."),
     )),
     ("Training numbers", (
         ("Images", "All photos found in the data folder: chihuahuas plus everything else."),

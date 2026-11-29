@@ -27,7 +27,7 @@
       <dt>Training</dt><dd>The training images teach the model. Training numbers show how well it learned those images.</dd>
       <dt>Test</dt><dd>The test images, about 20% of all images, are held out and never used for training. Test numbers show how well the model does on new photos.</dd>
     </dl>
-    <p class="soft">Choose a run to see its details below. A test-only run scores the latest model again without training.</p>
+    <p class="soft">Choose a run to see its details below. A test-only run scores the latest model again without training. Every word is explained in the <a href="#glossary">index</a> at the bottom.</p>
     <div class="scroll"><table id="runs"></table></div>
   </section>
 
@@ -44,7 +44,14 @@
     <details><summary>Test log</summary><pre id="testLog"></pre></details>
     <details><summary>Full log</summary><pre id="log"></pre></details>
   </section>
+
+  <section id="glossary">
+    <h2>Index</h2>
+    <p class="soft">What every word on this page means.</p>
+    <div id="index"></div>
+  </section>
 </main>
 <div id="tip" hidden></div>
+<script src="/static/chart.js"></script>
 <script src="/static/monitor.js"></script>
 </html>
