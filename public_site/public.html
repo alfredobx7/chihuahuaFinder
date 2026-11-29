@@ -99,7 +99,6 @@
     else try {
       const body = new FormData();
       body.append("image", file);
-      // Relative address, so the page also works when hosted below a folder.
       r = await (await fetch("predict", { method: "POST", body })).json();
     } catch {
       r = { error: "No answer from the server. Please try again." };
@@ -111,7 +110,7 @@
       count[r.chihuahua ? "yes" : "no"]++;
       for (const key in count) $(key).textContent = count[key];
       remember(url, `${label}, ${percent}%`);
-      if (id !== latest) return;  // a newer photo is already being checked
+      if (id !== latest) return;
       show(label, `The model is ${percent}% sure.`, r.chihuahua);
       const score = Math.round(r.probability * 100);
       $("score").textContent = score + "%";
@@ -123,9 +122,7 @@
     }
   }
 
-  // A file the browser cannot show should not leave a broken image behind.
   $("preview").onerror = () => { $("preview").hidden = true; $("upload").hidden = false; };
-  // Emptied afterwards, otherwise choosing the same photo again does nothing.
   $("file").onchange = e => { check(e.target.files[0]); e.target.value = ""; };
   document.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
   document.ondragleave = e => { if (!e.relatedTarget) drop.classList.remove("over"); };

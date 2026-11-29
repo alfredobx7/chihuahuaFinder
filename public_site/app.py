@@ -1,32 +1,25 @@
-"""Publik sida: bara bild in, svar ut. Ingen träning och inga sparade bilder.
-
-Kör: python public_app.py och öppna http://127.0.0.1:8000
-"""
 import io
 import threading
 
 from flask import Flask, jsonify, request, send_from_directory
 from PIL import Image
 
-from model import ROOT, load_image, load_model, predict
+from model.network import ROOT, load_image, load_model, predict
 
-# Den låsta modellen. Ändras bara när någon trycker P i terminal.py, aldrig av en träning.
 MODEL_FILE = ROOT / "published.pt"
 
-# En liten fil kan packas upp till en enorm bild. Pillow vägrar över dubbla gränsen,
-# alltså 32 miljoner pixlar: nog för 24 MP mobilfoton.
-Image.MAX_IMAGE_PIXELS = 16_000_000
-# Högst två bilder packas upp samtidigt, så många besökare inte kan fylla minnet.
-working = threading.BoundedSemaphore(2)
+PIXELS_BEFORE_WARNING_REFUSED_AT_DOUBLE = 16_000_000
+MAX_PARALLEL_PREDICTIONS = 2
+MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+Image.MAX_IMAGE_PIXELS = PIXELS_BEFORE_WARNING_REFUSED_AT_DOUBLE
+parallel_predictions = threading.BoundedSemaphore(MAX_PARALLEL_PREDICTIONS)
 
-# Egen app i stället för en inloggning i app.py: det som inte finns här kan inte nås utifrån.
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 15 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
 cache = {}
 
 
 def current_model():
-    """Laddar modellen, och laddar om den när den tränats om."""
     changed = MODEL_FILE.stat().st_mtime
     if cache.get("changed") != changed:
         cache.update(net=load_model(MODEL_FILE), changed=changed)
@@ -35,7 +28,7 @@ def current_model():
 
 @app.get("/")
 def index():
-    return send_from_directory(ROOT, "public.html")
+    return send_from_directory(app.root_path, "public.html")
 
 
 @app.post("/predict")
@@ -46,7 +39,7 @@ def classify():
     if file is None:
         return jsonify(error="No photo was sent."), 400
     content = file.read()
-    with working:
+    with parallel_predictions:
         try:
             img = load_image(io.BytesIO(content))
         except Image.DecompressionBombError:
@@ -63,5 +56,5 @@ def too_large(_):
 
 
 if __name__ == "__main__":
-    from waitress import serve  # Flasks egen server är bara gjord för utveckling
+    from waitress import serve
     serve(app, host="127.0.0.1", port=8000, threads=4)

@@ -1,9 +1,3 @@
-"""Terminalgränssnitt för träningen. Allt som visas är uppmätt eller räknat ur history.jsonl
-och progress.json. Det som inte sparades i en äldre träning visas som "not saved".
-
-Kör: python terminal.py          (interaktivt)
-     python terminal.py --once   (skriver ut allt en gång)
-"""
 import json
 import math
 import os
@@ -15,16 +9,15 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).parent
-# Samma mål som train.py skriver ut.
+ROOT = Path(__file__).resolve().parents[1]
+HERE = Path(__file__).resolve().parent
 GOAL = 90
-# Inläsning tog 16 s och testet efter ett varv ungefär lika länge; längre tystnad betyder att något stannat.
-SILENT = 120
+SECONDS_BEFORE_STALLED = 120
 MODEL_NAME, PUBLISHED_NAME, RECORD_NAME = "chihuahua.pt", "published.pt", "published.json"
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 TABS = ["Overview", "Run", "Weights", "Errors", "Log"]
 BOLD, DIM, INVERSE = "1", "90", "7"
-BASE = "\x1b[0;97;40m"  # vitt på svart
+BASE = "\x1b[0;97;40m"
 
 
 def paint(code, text):
@@ -32,7 +25,6 @@ def paint(code, text):
 
 
 def clip(line, width):
-    """Kortar raden till bredden utan att räkna färgkoder."""
     out, used = [], 0
     for part in re.split(r"(\x1b\[[0-9;]*m)", line):
         if ANSI.fullmatch(part):
@@ -43,16 +35,11 @@ def clip(line, width):
     return BASE + "".join(out) + BASE
 
 
-def safe(text):
-    """Filnamn och loggar får inte styra terminalen."""
-    # Ett filnamn från nätet kan innehålla styrkoder.
+def strip_control_codes(text):
     return "".join(c if c.isprintable() else " " for c in str(text))
 
 
-# ---------- läsa ----------
-
 def load(root=ROOT):
-    """Alla körningar, äldst först. En pågående träning ligger sist med "now"."""
     runs = []
     try:
         lines = (root / "history.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
@@ -71,8 +58,6 @@ def load(root=ROOT):
         pass
     return runs
 
-
-# ---------- räkna ----------
 
 def share(a, b):
     return None if not b else 100 * a / b
@@ -112,25 +97,18 @@ def clock(run):
     return datetime.fromisoformat(run["time"]).strftime("%Y-%m-%d %H:%M")
 
 
-# ---------- publicera ----------
-
 def start_training(root=ROOT):
-    """Startar train.py i bakgrunden. Loggen hamnar i train.log, som träningssidan läser."""
-    # Markera direkt att en träning startar. train.py skriver själv först när PyTorch har laddats,
-    # och efter en omstart av datorn kan det ta en minut; då hann en andra träning starta.
     (root / "progress.json").write_text(json.dumps(
         {"time": datetime.now().astimezone().isoformat(timespec="seconds"), "now": {"starting": True},
          "updated": time.time()}), encoding="utf-8")
     with (root / "train.log").open("wb") as log:
-        # Egen processgrupp: Q eller Ctrl+C här ska inte avbryta träningen. -u så att loggen syns direkt.
-        return subprocess.Popen([sys.executable, "-u", str(root / "train.py")], cwd=root,
+        return subprocess.Popen([sys.executable, "-u", "-m", "training.train"], cwd=root,
                                 stdout=log, stderr=subprocess.STDOUT,
                                 env={**os.environ, "PYTHONIOENCODING": "utf-8"},
                                 creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
 
 
 def published(root=ROOT):
-    """Vilken körning den publika sidan använder, eller None."""
     try:
         return json.loads((root / RECORD_NAME).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -142,29 +120,26 @@ def candidate(runs):
 
 
 def training_now(runs):
-    return bool(runs) and "now" in runs[-1] and time.time() - runs[-1]["updated"] < SILENT
+    return bool(runs) and "now" in runs[-1] and time.time() - runs[-1]["updated"] < SECONDS_BEFORE_STALLED
 
 
 def publish(runs, root=ROOT):
-    """Kopierar den senast tränade modellen till den låsta filen som besökarna får."""
     run, model = candidate(runs), root / MODEL_NAME
     if run is None or not model.exists():
         raise ValueError("No finished training to publish.")
     if training_now(runs):
         raise ValueError("A training is running. Publish when it is done.")
-    # Modellfilen måste vara från den körning som visas, annars publiceras något annat än det du såg.
     if model.stat().st_mtime < datetime.fromisoformat(run["time"]).timestamp():
         raise ValueError("chihuahua.pt is older than the latest run. Train again before publishing.")
     target, unfinished = root / PUBLISHED_NAME, root / (PUBLISHED_NAME + ".tmp")
     shutil.copyfile(model, unfinished)
     if target.exists():
-        shutil.copyfile(target, root / "published.previous.pt")  # för att kunna gå tillbaka för hand
+        shutil.copyfile(target, root / "published.previous.pt")
     for attempt in range(10):
         try:
             os.replace(unfinished, target)
             break
         except PermissionError:
-            # Windows vägrar byta en fil som den publika sidan läser just nu; det tar ett ögonblick.
             if attempt == 9:
                 raise
             time.sleep(0.5)
@@ -174,12 +149,11 @@ def publish(runs, root=ROOT):
     try:
         export_dashboard(root)
     except Exception:
-        pass  # modellen är redan publicerad; en kopia som inte gick att skriva får inte ändra det
+        pass
     return runs.index(run) + 1
 
 
 def dashboard_data(root=ROOT):
-    """Det som /monitor visar. Räknas här, så sidan, terminalen och Vercel-kopian aldrig skiljer sig."""
     runs = load(root)
     for run in runs:
         for result in [run] * finished(run) + run.get("epochs", []):
@@ -189,23 +163,26 @@ def dashboard_data(root=ROOT):
             "status": ANSI.sub("", " ".join(status(runs[-1], 0)[:1])) if runs else ""}
 
 
+def without_local_paths(text, root):
+    for folder, replacement in ((root, ""), (Path.home(), "~")):
+        for form in (str(folder), str(folder).replace("\\", "\\\\")):
+            text = text.replace(form, replacement)
+    return text
+
+
 def export_dashboard(root=ROOT):
-    """Skriver en kopia av /monitor till dashboard/, som Vercel visar. Bara läsning, inga knappar."""
     out = root / "dashboard"
     out.mkdir(exist_ok=True)
     data = dashboard_data(root)
     data.update(status="", exported=datetime.now().astimezone().isoformat(timespec="seconds"))
     for run in data["runs"]:
         if run.get("log"):
-            # Sökvägar på datorn visar användarnamnet och hör inte hemma på en publik sida.
-            # Felmeddelanden från Pillow skriver sökvägen med dubbla snedstreck, så båda formerna tas bort.
-            for form in (str(root), str(root).replace("\\", "\\\\")):
-                run["log"] = run["log"].replace(form, "")
-    page = (root / "monitor.html").read_text(encoding="utf-8")
+            run["log"] = without_local_paths(run["log"], root)
+    page = (HERE / "monitor.html").read_text(encoding="utf-8")
     page = page.replace('href="/static/monitor.css"', 'href="monitor.css"').replace('src="/static/monitor.js"', 'src="monitor.js"')
     (out / "index.html").write_text(page, encoding="utf-8", newline="\n")
     for name in ("monitor.css", "monitor.js"):
-        shutil.copyfile(root / "static" / name, out / name)
+        shutil.copyfile(HERE / "static" / name, out / name)
     (out / "data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
@@ -214,7 +191,6 @@ def number_of(runs, record):
 
 
 def confirm_lines(runs, root=ROOT, asking_for="publish"):
-    """Det du ser innan du trycker Y: vad som publiceras och mot vad."""
     if asking_for == "train":
         found = [sum(1 for p in (root / "data" / f).iterdir() if p.is_file() and p.name != ".gitkeep")
                  for f in ("chihuahua", "inte_chihuahua")] if (root / "data").exists() else [0, 0]
@@ -240,8 +216,6 @@ def confirm_lines(runs, root=ROOT, asking_for="publish"):
     return lines
 
 
-# ---------- rita ----------
-
 def title(text, width):
     return paint(BOLD, f"── {text.upper()} ") + "─" * max(0, width - len(text) - 4)
 
@@ -252,7 +226,6 @@ def bar(value, width):
 
 
 def scale(top):
-    """Jämna steg från 0 till strax över det högsta värdet: (steg, antal steg)."""
     step = 10 ** math.floor(math.log10(top)) if top > 0 else 1
     for part in (0.1, 0.2, 0.5, 1):
         if top / (step * part) <= 10:
@@ -262,15 +235,12 @@ def scale(top):
 
 
 def chart(series, width, unit="", labels=None):
-    """Linjediagram med axel från 0. Procent går alltid till 100. series är [(namn, märke, [tal
-    eller None])]. Märkena är uppmätta värden; linjen mellan dem är bara en rak förbindelse."""
     values = [v for *_, vs in series for v in vs if v is not None]
     if not values:
         return [paint(DIM, "  No saved values to draw.")]
-    # Axel från 0, för en avklippt axel får små skillnader att se stora ut.
     step, steps = (10, 10) if unit else scale(max(values))
     high = step * steps
-    h = steps * 2 + 1  # två rader per steg
+    h = steps * 2 + 1
     margin = 9
     w = max(10, width - margin - 2)
     grid = [[" "] * w for _ in range(h)]
@@ -309,7 +279,6 @@ def chart(series, width, unit="", labels=None):
         x = min(spot(i, 0)[0], w - len(text))
         axis[x:x + len(text)] = text
     lines.append(" " * (margin + 1) + "".join(axis))
-    # De exakta värdena under grafen, så inget behöver läsas av på ett ungefär.
     show = min(count, max(1, (w - 14) // 7))
     for name, mark, vs in series:
         cells = "".join(f"{'–' if v is None else format(v, '.1f' if unit else '.3f'):>7}" for v in vs[-show:])
@@ -319,14 +288,12 @@ def chart(series, width, unit="", labels=None):
     return lines
 
 
-# ---------- skärmar ----------
-
 def status(run, width):
     now = run.get("now")
     if now is None:
         return []
     age = time.time() - run["updated"]
-    if age > SILENT:
+    if age > SECONDS_BEFORE_STALLED:
         return [paint(INVERSE, f"Stopped? The training from {clock(run)} has written nothing for {duration(age)}.")]
     epoch, planned = len(run.get("losses", [])), run.get("planned")
     if planned is None:
@@ -375,7 +342,7 @@ def overview(runs, pick, width):
             cells = "  ".join(" " * (8 - len(percent(m[k]))) + graded(m[k]) for k in ("found", "correct"))
             tail = f"{cells}  {percent(m['right']):>8}  {r['tested'] - r['right']:>4} of {r['tested']:<4}  {duration(r.get('seconds'))}"
         elif "error" in r:
-            tail = paint(INVERSE, "failed: " + safe(r["error"]))
+            tail = paint(INVERSE, "failed: " + strip_control_codes(r["error"]))
         else:
             tail = paint(BOLD, "running")
         out.append(f"{head}  {loss:>9}  {tail}")
@@ -415,7 +382,7 @@ def detail(run, width):
                 f"  Correct yes answers: {run['found']} of {run['yes']} ({graded(m['correct'])}), false yes {m['false_yes']}",
                 f"  Right overall:       {run['right']} of {run['tested']} ({percent(m['right'])})"]
     if "error" in run:
-        out += ["", paint(INVERSE, "  Failed: " + safe(run["error"]))]
+        out += ["", paint(INVERSE, "  Failed: " + strip_control_codes(run["error"]))]
     return out
 
 
@@ -457,11 +424,11 @@ def errors(run, width):
         kinds[kind] = kinds.get(kind, 0) + 1
     out.append(paint(DIM, "  Count per kind (read from the file name)"))
     for kind, n in sorted(kinds.items(), key=lambda k: -k[1]):
-        out.append(f"  {safe(kind)[:28]:<28} {'█' * min(n, 40)}{'+' if n > 40 else ''} {n}")
+        out.append(f"  {strip_control_codes(kind)[:28]:<28} {'█' * min(n, 40)}{'+' if n > 40 else ''} {n}")
     out += ["", paint(DIM, "  Worst first: how far the model was from the right answer")]
     for w in sorted(wrong, key=lambda w: -abs(w["score"] - w["file"].startswith("chihuahua/"))):
         truth = "chihuahua" if w["file"].startswith("chihuahua/") else "not chihuahua"
-        out.append(f"  guessed {100 * w['score']:>5.1f} % chihuahua, right answer: {truth:<15} {safe(w['file'])}")
+        out.append(f"  guessed {100 * w['score']:>5.1f} % chihuahua, right answer: {truth:<15} {strip_control_codes(w['file'])}")
     return out
 
 
@@ -469,21 +436,18 @@ def raw_log(run, width):
     text = run.get("log")
     if text is None:
         return [title("Log", width), paint(DIM, "  The full log is saved when the run is finished.")]
-    return [title("Log", width)] + ["  " + safe(line) for line in text.splitlines()]
+    return [title("Log", width)] + ["  " + strip_control_codes(line) for line in text.splitlines()]
 
 
 def screen(runs, pick, tab, width):
     if not runs:
-        return ["", "  No training yet. Start with train.py or from the training page."]
+        return ["", "  No training yet. Press T, or run python -m training.train."]
     run = runs[pick]
     return [lambda: overview(runs, pick, width), lambda: detail(run, width), lambda: adjustments(run, width),
             lambda: errors(run, width), lambda: raw_log(run, width)][tab]()
 
 
-# ---------- program ----------
-
 def frame(runs, pick, tab, scroll, width, height, notice=None):
-    """Hela skärmen som rader, och hur långt det går att rulla."""
     tabs = "  ".join(paint("1;7", f" {i + 1} {t.upper()} ") if i == tab else paint(DIM, f" {i + 1} {t} ") for i, t in enumerate(TABS))
     head = [paint(BOLD, "CHIHUAHUA TRAINING MONITOR"), tabs]
     if runs:
@@ -506,7 +470,7 @@ def frame(runs, pick, tab, scroll, width, height, notice=None):
 
 
 def read_key():
-    import msvcrt  # finns bara på Windows
+    import msvcrt
     if not msvcrt.kbhit():
         return None
     key = msvcrt.getwch()
@@ -516,11 +480,10 @@ def read_key():
 
 
 def interactive():
-    os.system("")  # slår på färgkoder i äldre Windows-konsoler
+    os.system("")
     pick, tab, scroll, follow, shown, read = 0, 0, 0, True, None, 0
     asking, notice, started = None, None, None
     runs = load()
-    # Egen skärmyta, så användarens tidigare text finns kvar efteråt.
     sys.stdout.write("\x1b[?1049h\x1b[?25l")
     try:
         while True:
@@ -528,7 +491,7 @@ def interactive():
                 runs, read = load(), time.time()
             pick = max(0, len(runs) - 1) if follow else min(pick, max(0, len(runs) - 1))
             width, height = shutil.get_terminal_size()
-            width = min(width, 121)  # längre rader är svåra att läsa
+            width = min(width, 121)
             lines, most = frame(runs, pick, tab, scroll, width, height,
                                 confirm_lines(runs, asking_for=asking) if asking else notice)
             scroll = min(scroll, most)
@@ -541,7 +504,6 @@ def interactive():
                 time.sleep(0.05)
             elif asking == "train":
                 asking, notice = None, [paint(BOLD, "  Cancelled. No training was started.")]
-                # Den egna processen räknas också, för progress.json skrivs först efter några sekunder.
                 if key == "y" and (training_now(runs) or (started and started.poll() is None)):
                     notice = [paint(INVERSE, " A training is already running. ")]
                 elif key == "y":
@@ -553,7 +515,7 @@ def interactive():
                     try:
                         notice = [paint("1;7", f" Published run {publish(runs)}. The public page uses it from the next photo. ")]
                     except (ValueError, OSError) as e:
-                        notice = [paint(INVERSE, " Not published: " + safe(e) + " ")]
+                        notice = [paint(INVERSE, " Not published: " + strip_control_codes(e) + " ")]
             elif key in ("p", "t"):
                 asking, notice = {"p": "publish", "t": "train"}[key], None
             elif key in ("q", "\x1b", "\x03"):

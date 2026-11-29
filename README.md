@@ -1,94 +1,96 @@
 # Chihuahua or not?
 
-Trains a small image network to decide whether a picture shows a chihuahua.
+A small image model that answers one question: does this photo show a chihuahua? You train it on your own computer, follow the training on a dashboard, and publish a model to a public page when you are happy with it.
 
-## Install (once)
+- [How the parts fit together](docs/architecture.md) explains the design and the reasons behind it.
+- [Reference](docs/reference.md) lists every folder, file, command, page and key.
 
-Requires Python 3.12. Run in the project folder:
+## Install
+
+You need Python 3.12. Run these commands in the project folder:
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-## Add pictures
+Run every command below from the project folder. Each feature runs as a module, for example `python -m training.train`.
 
-- `data/chihuahua/`: at least one clear chihuahua in the picture, no mixed breeds.
-- `data/inte_chihuahua/` ("not chihuahua"): large and small dogs of other breeds,
-  plus 20–50 pictures without a dog (cats, muffins …).
+## Add images
 
-Aim for at least 100 pictures per folder. File types: jpg, png, webp, bmp (not HEIC).
-Name several pictures of the same dog `bella__1.jpg`, `bella__2.jpg` (two
-underscores) so they don't end up in both training and test. Exact copies are
-skipped; the same file in both folders stops the training.
+1. Put photos with a clear chihuahua in `data/chihuahua/`. Leave out mixed breeds.
+2. Put everything else in `data/inte_chihuahua/` ("not chihuahua"): other breeds, cats and photos without a dog.
+3. Put images that the base network may already know, such as ImageNet or Stanford Dogs, in a `train_only/` folder inside either folder. They are used for training and never for the test.
+4. Name several photos of the same dog `bella__1.jpg`, `bella__2.jpg`, with two underscores, so that they all land on the same side of the test.
 
-## Train
-
-Images in `data/chihuahua/train_only/` and `data/inte_chihuahua/train_only/` are used for training
-only, never for the test. Put images there that the base network may already have seen (ImageNet,
-Stanford Dogs), so the test result stays honest.
+To sort a dataset whose file names already say the breed, such as `chihuahua_166.jpg`:
 
 ```powershell
-.\.venv\Scripts\python.exe train.py
+.\.venv\Scripts\python.exe -m dataset.sort_images "$HOME\Downloads\images.tar.gz" --per-breed 6
 ```
 
-The first run downloads about 10 MB of pretrained weights. About 20% of the
-pictures are kept out of training and used to measure the result.
-The model is saved as `chihuahua.pt`. Every run is saved in `history.jsonl`.
+## Train and follow the training
 
-## Sort a dataset by file name
-
-If the file names already say the breed (`chihuahua_166.jpg`, `Ragdoll_145.jpg`), for
-example in [Oxford-IIIT Pet](https://www.robots.ox.ac.uk/~vgg/data/pets/) (CC BY-SA 4.0,
-photo copyright stays with the owners):
+Start the training dashboard:
 
 ```powershell
-.\.venv\Scripts\python.exe sort_images.py "$HOME\Downloads\images.tar.gz" --per-breed 6
+.\.venv\Scripts\python.exe -m monitor.app
 ```
 
-Chihuahuas are copied to `data/chihuahua`, every other breed to `data/inte_chihuahua`.
-`--per-breed` limits the other breeds so the folders stay balanced; leave it out to copy
-everything. Names that do not match `breed_number` are skipped.
+Open the link that it prints. The link holds a secret key. After the first visit, `http://127.0.0.1:5000` is enough in the same browser. Click **Train on all images** to start a training.
 
-## Public page
-
-A separate page for visitors (`public.html`, `static/public.css`). It only answers; it has no training, no
-history and saves no photos.
+To follow the training in the terminal instead, run the command below. Press **T** to train and **Q** to quit.
 
 ```powershell
-.\.venv\Scripts\python.exe public_app.py
+.\.venv\Scripts\python.exe -m monitor.terminal
 ```
 
-It uses `published.pt`, a locked copy of the model. Training never changes it: train with **Train on all images** or **T**, and click **Publish** on the training
-monitor (http://127.0.0.1:5000/monitor) or press **P** in `terminal.py` to publish the latest finished run (it shows the result first and asks Y/N).
-The model before it is kept as `published.previous.pt`.
-
-Open http://127.0.0.1:8000. It runs on waitress, a real web server; at most two photos are
-checked at a time. `app.py` is the private training page: never put it online.
-
-## Dashboard on Vercel
-
-`dashboard/` is a read-only copy of the training monitor: results, charts, errors and logs, but
-no buttons and no images. It is updated after every training and every publish (or with
-`python terminal.py --export`). Commit and push `dashboard/` to update Vercel.
-
-Vercel settings: **Root Directory** `dashboard`, **Framework Preset** `Other`, no build command.
-The copy has no key: anyone with the Vercel address can read it.
-
-## Secret link
-
-Every page of `app.py` needs a random key, created on first start in `monitor.key` (never in
-Git). `app.py` prints the link: open it once, and the browser remembers the key. Without it,
-every page answers "not found". New key: delete `monitor.key` and restart `app.py`; the old
-link stops working.
-
-## Terminal dashboard
-
-Shows every run, results over time, errors, weight changes and logs, and follows a
-training while it runs. Everything comes from `history.jsonl` and `progress.json`.
+To train without a dashboard:
 
 ```powershell
-.\.venv\Scripts\python.exe terminal.py
+.\.venv\Scripts\python.exe -m training.train
 ```
 
-The same values are on the web page http://127.0.0.1:5000/monitor while `app.py` runs.
+## Publish a model
+
+The public page uses `published.pt`, a locked copy of the model. Training never changes it.
+
+1. Check the latest run on the dashboard.
+2. Click **Publish**, or press **P** in the terminal.
+3. Confirm. The previous model is kept as `published.previous.pt`.
+
+## Run the public page
+
+```powershell
+.\.venv\Scripts\python.exe -m public_site.app
+```
+
+Open `http://127.0.0.1:8000`. Never put `monitor.app` online. It can start trainings and publish models.
+
+## Update the dashboard on Vercel
+
+`dashboard/` is a read-only copy of the training dashboard. Every training and every publish rewrites it. Run `python -m lint.no_local_paths` before you commit it: the folder is public, and the check fails if a path from your computer is in it. Then commit and push `dashboard/` to update Vercel. To write it by hand:
+
+```powershell
+.\.venv\Scripts\python.exe -m monitor.terminal --export
+```
+
+In Vercel, set **Root Directory** to `dashboard` and **Framework Preset** to `Other`.
+
+## Run the checks
+
+Run the lint check and the tests before every commit:
+
+```powershell
+.\.venv\Scripts\python.exe -m lint.no_comments
+.\.venv\Scripts\python.exe -m lint.test_no_comments
+.\.venv\Scripts\python.exe -m lint.no_local_paths
+.\.venv\Scripts\python.exe -m lint.test_no_local_paths
+.\.venv\Scripts\python.exe -m training.test_train
+.\.venv\Scripts\python.exe -m dataset.test_sort_images
+.\.venv\Scripts\python.exe -m monitor.test_app
+.\.venv\Scripts\python.exe -m monitor.test_terminal
+.\.venv\Scripts\python.exe -m public_site.test_app
+```
+
+Each test prints `OK` when it passes.
