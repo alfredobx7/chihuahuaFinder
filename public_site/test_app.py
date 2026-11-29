@@ -33,8 +33,8 @@ for path in ("/train", "/history", "/feedback", "/image/a.jpg"):
 page = client.get("/game/")
 assert page.status_code == 200 and b"Chihuahua Run" in page.data
 assert client.get("/game").status_code in (301, 308)
-assert client.get("/game/engine.js").mimetype == "text/javascript"
-assert client.get("/game/main.js").mimetype == "text/javascript"
+for script in ("engine.js", "main.js", "scenery.js", "landscapes.js", "sprites.js"):
+    assert client.get(f"/game/{script}").mimetype == "text/javascript", script
 assert client.get("/game/game.css").mimetype == "text/css"
 for blocked in ("/game/test_engine.js", "/game/../public_site/app.py", "/game/..%2Fpublic_site%2Fapp.py", "/game/missing.js"):
     assert client.get(blocked).status_code == 404, blocked
