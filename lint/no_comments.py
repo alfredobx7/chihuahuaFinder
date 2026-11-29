@@ -7,7 +7,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SKIPPED_FOLDERS = {"data", "dashboard"}
-JAVASCRIPT_COMMENT = re.compile(r"(^|\s)//\s")
+STRING_LITERAL = re.compile(r'"(?:\\.|[^"\\\n])*"' + r"|'(?:\\.|[^'\\\n])*'" + r"|`(?:\\.|[^`\\])*`")
+COMMENT_MARKERS = {".js": ("//", "/*"), ".html": ("//", "/*", "<!--"), ".css": ("/*",)}
 
 
 def feature_folders(root):
@@ -25,15 +26,16 @@ def python_comments(path):
     return found
 
 
-def javascript_comments(path):
-    return [number for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-            if JAVASCRIPT_COMMENT.search(line) and "://" not in line]
+def marked_comments(path):
+    markers = COMMENT_MARKERS[path.suffix]
+    lines = STRING_LITERAL.sub('""', path.read_text(encoding="utf-8")).splitlines()
+    return [number for number, line in enumerate(lines, 1) if any(marker in line for marker in markers)]
 
 
 def violations(root=ROOT):
     for folder in feature_folders(root):
         for path in sorted(folder.rglob("*")):
-            check = {".py": python_comments, ".js": javascript_comments, ".html": javascript_comments}.get(path.suffix)
+            check = python_comments if path.suffix == ".py" else marked_comments if path.suffix in COMMENT_MARKERS else None
             for line in check(path) if check else []:
                 yield f"{path.relative_to(root).as_posix()}:{line}"
 
