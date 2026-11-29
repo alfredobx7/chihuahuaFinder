@@ -1,30 +1,29 @@
-import { DOG, GROUND_Y } from "./engine.js";
+import { GROUND_Y } from "./engine.js";
 
-const TAU = Math.PI * 2;
-const FUR = { light: "#E6B47C", base: "#D39A5E", dark: "#A8703F", earInside: "#E9A6A0", eye: "#2B1D14", collar: "#A95C64" };
-const WOOL = { red: "#D24E58", deepRed: "#8F2B37", cream: "#F2E6D4", blue: "#3C86A8", deepBlue: "#245E7A" };
+export const TAU = Math.PI * 2;
+const SCARF_RED = "#D24E58";
 
-function gradient(ctx, x0, y0, x1, y1, ...colors) {
+export function gradient(ctx, x0, y0, x1, y1, ...colors) {
   const result = ctx.createLinearGradient(x0, y0, x1, y1);
   colors.forEach((color, i) => result.addColorStop(i / (colors.length - 1), color));
   return result;
 }
 
-function litBall(ctx, x, y, radius, light, dark) {
+export function litBall(ctx, x, y, radius, light, dark) {
   const result = ctx.createRadialGradient(x + radius * 0.35, y - radius * 0.4, radius * 0.1, x, y, radius);
   result.addColorStop(0, light);
   result.addColorStop(1, dark);
   return result;
 }
 
-function rounded(ctx, fill, x, y, width, height, radius) {
+export function rounded(ctx, fill, x, y, width, height, radius) {
   ctx.fillStyle = fill;
   ctx.beginPath();
   ctx.roundRect(x, y, width, height, radius);
   ctx.fill();
 }
 
-function oval(ctx, fill, x, y, rx, ry, rotation = 0) {
+export function oval(ctx, fill, x, y, rx, ry, rotation = 0) {
   ctx.fillStyle = fill;
   ctx.beginPath();
   ctx.ellipse(x, y, rx, ry, rotation, 0, TAU);
@@ -39,7 +38,7 @@ function shape(ctx, fill, points) {
   ctx.fill();
 }
 
-function lines(ctx, stroke, width, segments) {
+export function lines(ctx, stroke, width, segments) {
   ctx.strokeStyle = stroke;
   ctx.lineWidth = width;
   ctx.beginPath();
@@ -50,7 +49,7 @@ function lines(ctx, stroke, width, segments) {
   ctx.stroke();
 }
 
-function shadow(ctx, centerX, width, strength) {
+export function shadow(ctx, centerX, width, strength) {
   ctx.save();
   ctx.translate(centerX - 4, GROUND_Y + 1);
   ctx.scale(1, 0.2);
@@ -139,7 +138,7 @@ const OBSTACLE_ART = {
     snowball(ctx, middle, GROUND_Y - 13, 13);
     snowball(ctx, middle, GROUND_Y - 32, 9.5);
     snowball(ctx, middle, GROUND_Y - 44, 6.5);
-    rounded(ctx, WOOL.red, middle - 7, GROUND_Y - 39.5, 14, 3.5, 1.75);
+    rounded(ctx, SCARF_RED, middle - 7, GROUND_Y - 39.5, 14, 3.5, 1.75);
     for (const [cx, cy] of [[middle - 3, GROUND_Y - 46], [middle + 2, GROUND_Y - 46], [middle - 1, GROUND_Y - 33], [middle - 1, GROUND_Y - 28]]) oval(ctx, "#2A2A2E", cx, cy, 1.2, 1.2);
     shape(ctx, "#F08A24", [[middle - 1, GROUND_Y - 44.5], [middle - 9, GROUND_Y - 43], [middle - 1, GROUND_Y - 42.5]]);
   },
@@ -167,77 +166,4 @@ const OBSTACLE_ART = {
 export function drawObstacle(ctx, obstacle) {
   shadow(ctx, obstacle.x + obstacle.width / 2, obstacle.width * 1.4, 1);
   OBSTACLE_ART[obstacle.kind](ctx, obstacle.x, obstacle.width, obstacle.height);
-}
-
-function sweater(ctx, x, feet, amount) {
-  ctx.save();
-  ctx.globalAlpha = amount;
-  ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(x + 9, feet - 28, 29, 17, 8);
-  ctx.fillStyle = gradient(ctx, 0, feet - 28, 0, feet - 11, WOOL.red, WOOL.deepRed);
-  ctx.fill();
-  ctx.clip();
-  ctx.fillStyle = WOOL.cream;
-  ctx.fillRect(x + 9, feet - 22, 29, 3.5);
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (const row of [feet - 26, feet - 17, feet - 14]) {
-    for (let stitch = x + 10; stitch < x + 38; stitch += 4) {
-      ctx.moveTo(stitch, row);
-      ctx.lineTo(stitch + 2, row + 2);
-      ctx.lineTo(stitch + 4, row);
-    }
-  }
-  ctx.stroke();
-  ctx.restore();
-  rounded(ctx, WOOL.cream, x + 32, feet - 30, 8, 15, 4);
-  lines(ctx, "rgba(150, 120, 90, 0.35)", 1, [[x + 34, feet - 29, x + 34, feet - 16], [x + 36, feet - 29, x + 36, feet - 16], [x + 38, feet - 29, x + 38, feet - 16]]);
-  ctx.restore();
-}
-
-function beanie(ctx, x, feet, amount) {
-  const y = feet - (1 - amount) * 12;
-  ctx.save();
-  ctx.globalAlpha = amount;
-  ctx.fillStyle = gradient(ctx, 0, y - 47, 0, y - 38, WOOL.blue, WOOL.deepBlue);
-  ctx.beginPath();
-  ctx.ellipse(x + 42, y - 39, 10.5, 8, 0, Math.PI, 0);
-  ctx.fill();
-  lines(ctx, "rgba(255, 255, 255, 0.22)", 1, [36, 39, 42, 45, 48].map((rib) => [x + rib, y - 45, x + rib, y - 40]));
-  rounded(ctx, WOOL.cream, x + 30.5, y - 41, 23, 5.5, 2.75);
-  oval(ctx, litBall(ctx, x + 42, y - 48.5, 4.5, "#FFFFFF", "#D9CBB5"), x + 42, y - 48.5, 4.5, 4.5);
-  ctx.restore();
-}
-
-export function drawDog(ctx, dog, running, time, winter) {
-  const x = DOG.x;
-  const feet = dog.y;
-  const lift = GROUND_Y - feet;
-  shadow(ctx, x + 26, 52 * (1 - Math.min(lift / 220, 0.45)), 1 - Math.min(lift / 160, 0.7));
-  const stride = running && dog.onGround ? Math.sin(time * 22) * 5 : 0;
-  rounded(ctx, gradient(ctx, 0, feet - 26, 0, feet - 10, FUR.light, FUR.base), x + 8, feet - 26, 28, 16, 8);
-  rounded(ctx, FUR.dark, x + 10 + stride, feet - 12, 5, 12, 2);
-  rounded(ctx, FUR.dark, x + 28 - stride, feet - 12, 5, 12, 2);
-  rounded(ctx, FUR.base, x + 15 - stride, feet - 12, 5, 12, 2);
-  rounded(ctx, FUR.base, x + 33 + stride, feet - 12, 5, 12, 2);
-  ctx.beginPath();
-  ctx.moveTo(x + 10, feet - 22);
-  ctx.quadraticCurveTo(x - 2, feet - 34 + stride / 2, x + 2, feet - 38);
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = FUR.base;
-  ctx.stroke();
-  ctx.fillStyle = FUR.collar;
-  ctx.fillRect(x + 33, feet - 27, 6, 10);
-  if (winter > 0) sweater(ctx, x, feet, winter);
-  oval(ctx, litBall(ctx, x + 42, feet - 31, 12, FUR.light, FUR.base), x + 42, feet - 31, 11, 10);
-  oval(ctx, FUR.base, x + 52, feet - 28, 6, 4);
-  for (const [baseX, tipX] of [[x + 34, x + 30], [x + 44, x + 48]]) {
-    shape(ctx, FUR.base, [[baseX, feet - 37], [tipX, feet - 56], [baseX + 9, feet - 39]]);
-    shape(ctx, FUR.earInside, [[baseX + 2, feet - 38], [tipX + 1, feet - 51], [baseX + 7, feet - 39]]);
-  }
-  oval(ctx, FUR.eye, x + 46, feet - 33, 2.6, 2.6);
-  oval(ctx, FUR.eye, x + 57, feet - 29, 2, 2);
-  if (winter > 0) beanie(ctx, x, feet, winter);
 }

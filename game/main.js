@@ -1,6 +1,7 @@
 import { HEIGHT, WIDTH, createGame, press, release, score, step, worldBlend, worldWeight } from "./engine.js";
 import { drawScenery, drawWeather } from "./scenery.js";
-import { drawDog, drawObstacle } from "./sprites.js";
+import { drawDog } from "./dog.js";
+import { drawObstacle } from "./obstacles.js";
 
 const BEST_SCORE_KEY = "chihuahua-run-best";
 const LONGEST_FRAME_SECONDS = 1 / 20;
@@ -52,7 +53,7 @@ function draw(clock) {
   const blend = worldBlend(game);
   drawScenery(context, blend, game.distance, clock);
   game.obstacles.forEach((obstacle) => drawObstacle(context, obstacle));
-  drawDog(context, game.dog, game.phase === "running", game.time, worldWeight(blend, "antarctica"));
+  drawDog(context, game.dog, game.phase === "running", clock, worldWeight(blend, "antarctica"));
   drawWeather(context, blend, game.distance, clock);
   if (game.phase === "ready") drawMessage("Chihuahua Run", "Press Space or tap to jump");
   if (game.phase === "over") drawMessage("Ouch!", "Press Space or tap to run again");
