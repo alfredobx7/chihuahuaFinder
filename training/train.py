@@ -1,6 +1,5 @@
 import argparse
 import hashlib
-import json
 import os
 import random
 import re
@@ -15,7 +14,7 @@ from torchvision import transforms as T
 
 from model.network import MODEL_FILE, ROOT, build_model, load_image, normalize, preprocess
 from monitor.live import STOP_NAME, STOPPED
-from monitor.runs import COUNTED, TEST_ONLY_KIND
+from monitor.runs import COUNTED, TEST_ONLY_KIND, as_line
 
 CLASSES = {"inte_chihuahua": 0, "chihuahua": 1}
 TRAIN_ONLY = "train_only"
@@ -25,6 +24,7 @@ BATCH = 16
 LEARNING_RATE = 5e-4
 IMAGES_PER_PROGRESS_UPDATE = 500
 LOG_PARTS = ("training", "test")
+DIVERGED = "The loss stopped being a number, so the training was ended. chihuahua.pt was not changed."
 log_lines = []
 
 
@@ -119,6 +119,10 @@ def split(found, rng, test_share=0.2):
     return train, test
 
 
+class TrainingDiverged(ArithmeticError):
+    pass
+
+
 def train_model(train_items, test_items, epochs, entry, save_progress):
     net = build_model(pretrained=True)
     for p in net.features.parameters():
@@ -141,6 +145,8 @@ def train_model(train_items, test_items, epochs, entry, save_progress):
         for step, (x, y) in enumerate(loader, 1):
             optimizer.zero_grad()
             loss = loss_fn(net(x).squeeze(1), y)
+            if not torch.isfinite(loss):
+                raise TrainingDiverged(DIVERGED)
             loss.backward()
             optimizer.step()
             total += loss.item() * len(y)
@@ -227,9 +233,9 @@ def recorded(model_file, body, **fields):
             raise StoppedByUser(STOPPED)
         try:
             unfinished = progress.with_suffix(".json.tmp")
-            unfinished.write_text(json.dumps({**entry, "now": now, "updated": time.time()}), encoding="utf-8")
+            unfinished.write_text(as_line({**entry, "now": now, "updated": time.time()}), encoding="utf-8")
             os.replace(unfinished, progress)
-        except OSError:
+        except (OSError, ValueError):
             pass
 
     try:
@@ -244,7 +250,7 @@ def recorded(model_file, body, **fields):
         entry["logs"] = ({"test": entry["log"]} if entry.get("kind") == TEST_ONLY_KIND
                          else {part: joined_log(part) for part in LOG_PARTS})
         with model_file.with_name(HISTORY_NAME).open("a", encoding="utf-8") as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            f.write(as_line(entry) + "\n")
         for leftover in (progress, stop_request):
             try:
                 leftover.unlink(missing_ok=True)

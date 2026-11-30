@@ -20,8 +20,14 @@ def build_model(pretrained):
     return net
 
 
-def load_image(source):
+class TooManyPixels(ValueError):
+    pass
+
+
+def load_image(source, max_pixels=None):
     with Image.open(source, formats=SAFE_IMAGE_FORMATS) as img:
+        if max_pixels is not None and img.width * img.height > max_pixels:
+            raise TooManyPixels(f"{img.width} x {img.height} pixels is more than {max_pixels}")
         return ImageOps.exif_transpose(img).convert("RGB")
 
 

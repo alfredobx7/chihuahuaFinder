@@ -32,17 +32,41 @@ assert b'id="index"' in client.get("/monitor").data
 assert b"function chart(" in client.get("/static/chart.js").data
 assert client.get("/").headers["Location"] == "/monitor"
 assert app.secret_key() == app.KEY
+real_key_file, real_key = app.KEY_FILE, app.KEY
+for short in ("", "   \n", "abc"):
+    app.KEY_FILE = tmp / "short.key"
+    app.KEY_FILE.write_text(short)
+    try:
+        app.secret_key()
+        raise AssertionError(f"accepted the key {short!r}")
+    except SystemExit as e:
+        assert str(e) == app.SHORT_KEY
+app.KEY_FILE = tmp / "new.key"
+assert len(app.secret_key()) >= app.MIN_KEY_LENGTH
+app.KEY_FILE, app.KEY = real_key_file, ""
+assert not app.key_matches("") and client.get("/monitor").status_code == 404
+app.KEY = real_key
+try:
+    app.app.json.dumps({"loss": float("nan")})
+    raise AssertionError("NaN reached the browser")
+except ValueError:
+    pass
 assert client.post("/train").status_code == 403
 app.STOP_FILE = tmp / "stop.request"
 assert client.post("/stop").status_code == 403
 nothing = client.post("/stop", headers=H)
 assert nothing.status_code == 409 and not app.STOP_FILE.exists()
-app.PROGRESS_FILE.write_text(json.dumps({"updated": time.time()}))
+LIVE = {"time": "2026-01-01T10:00:00+01:00", "now": {}}
+app.PROGRESS_FILE.write_text(json.dumps({**LIVE, "updated": time.time()}))
 assert client.post("/train", headers=H).status_code == 409
 assert client.post("/test", headers=H).status_code == 409
 assert client.post("/stop", headers=H).status_code == 200 and app.STOP_FILE.exists()
 app.STOP_FILE.unlink()
-app.PROGRESS_FILE.write_text(json.dumps({"updated": 0}))
+app.PROGRESS_FILE.write_text(json.dumps({**LIVE, "updated": 0}))
+for unreadable in ('{"updated": "soon"}', "null", '{"time": "x", "now": {}, "updated": NaN}'):
+    app.PROGRESS_FILE.write_text(unreadable)
+    assert client.post("/stop", headers=H).status_code == 409 and app.busy() is False
+    assert client.get("/monitor/data").status_code == 200
 assert client.post("/stop", headers=H).status_code == 409 and not app.STOP_FILE.exists()
 app.STOP_FILE.write_text("")
 assert b'id="stopButton"' in client.get("/monitor").data and b"function showLive(" in client.get("/static/live.js").data

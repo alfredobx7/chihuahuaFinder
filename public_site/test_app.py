@@ -25,6 +25,7 @@ assert send(picture("JPEG")).json == {"chihuahua": True, "probability": 0.9}
 assert send(b"not an image").status_code == 400
 assert send(picture("GIF")).status_code == 400
 assert "too many pixels" in send(picture("PNG", (6000, 6000))).json["error"]
+assert "too many pixels" in send(picture("PNG", (4001, 4000))).json["error"]
 assert send(picture("PNG", (4000, 4000))).status_code == 200
 assert send(b"0" * 16_000_000).status_code == 413
 assert client.post("/predict").status_code == 400

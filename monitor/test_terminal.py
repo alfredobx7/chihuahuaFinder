@@ -27,6 +27,31 @@ with tempfile.TemporaryDirectory() as d:
     assert [r["time"] for r in t.load(d)] == [OLD["time"], FAILED["time"], LIVE["time"]]
     (d / "progress.json").write_text(json.dumps({**LIVE, "time": OLD["time"]}), encoding="utf-8")
     assert len(t.load(d)) == 2
+    unreadable = ["null", "5", "[1, 2]", "{}", '{"time": 5}', '{"time": "x", "losses": [NaN]}',
+                  '{"time": "x", "losses": [null]}', '{"time": "x", "losses": 3}', '{"time": "x", "tested": "8"}',
+                  '{"time": "x", "found": Infinity}', '{"time": "x", "real": true}', '{"time": "x"}',
+                  '{"time": "2026-01-01T10:00:00", "epochs": [1]}', '{"time": "2026-01-01T10:00:00", "epochs": "ab"}',
+                  '{"time": "2026-01-01T10:00:00", "log": 5}', '{"time": "2026-01-01T10:00:00", "logs": [1]}',
+                  '{"time": "2026-01-01T10:00:00", "training_result": "x"}', '{"time": "2026-01-01T10:00:00", "images": 5}',
+                  '{"time": "2026-01-01T10:00:00", "seconds": "x"}', '{"time": "2026-01-01T10:00:00", "seconds": 1e999}',
+                  '{"time": "2026-01-01T10:00:00", "wrong": [{"file": 1}]}']
+    (d / "history.jsonl").write_text("\n".join([json.dumps(OLD), *unreadable, json.dumps(NEW)]) + "\n", encoding="utf-8")
+    for broken in ("null", "[1]", '{"time": NaN, "run": "z"}', '{"time": "2026-01-01T10:00:00"}'):
+        (d / t.RECORD_NAME).write_text(broken, encoding="utf-8")
+        assert t.published(d) is None
+    for live in ('{"time": "y", "now": {}, "updated": "soon"}', '{"time": "y", "updated": 1}', "null",
+                 '{"time": "2026-01-01T10:00:00", "now": {"step": 5}, "updated": 1}',
+                 '{"time": "2026-01-01T10:00:00", "now": {"step": 5, "steps": 0, "loss": 1}, "updated": 1}'):
+        (d / "progress.json").write_text(live, encoding="utf-8")
+        assert [r["time"] for r in t.load(d)] == [OLD["time"], NEW["time"]]
+        json.dumps(t.dashboard_data(d), allow_nan=False)
+        for tab in range(len(t.TABS)):
+            t.frame(t.load(d), 1, tab, 999, 80, 24)
+    try:
+        t.as_line({"losses": [float("nan")]})
+        raise AssertionError("NaN was written")
+    except ValueError:
+        pass
 for top in (0.003, 0.024, 0.277, 1, 9.9, 12.2, 350):
     step, steps = t.scale(top)
     assert step * steps >= top - 1e-9 and 1 <= steps <= 10

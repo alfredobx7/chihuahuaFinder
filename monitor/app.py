@@ -1,5 +1,4 @@
 import hmac
-import json
 import os
 import secrets
 import threading
@@ -10,13 +9,17 @@ from flask import Flask, abort, jsonify, redirect, request, send_from_directory
 from model.network import ROOT
 from monitor import terminal
 from monitor.live import STOP_NAME
+from monitor.runs import FiniteJSONProvider, live_from_text
 
 DATA = ROOT / "data"
 PROGRESS_FILE = ROOT / "progress.json"
 STOP_FILE = ROOT / STOP_NAME
 KEY_FILE = ROOT / "monitor.key"
+MIN_KEY_LENGTH = 32
+SHORT_KEY = f"{KEY_FILE.name} is empty or too short. Delete it and start again, and a new key is made."
 
 app = Flask(__name__)
+app.json = FiniteJSONProvider(app)
 lock = threading.Lock()
 job = None
 
@@ -27,16 +30,23 @@ def secret_key():
             f.write(secrets.token_urlsafe(32))
     except FileExistsError:
         pass
-    return KEY_FILE.read_text(encoding="utf-8").strip()
+    key = KEY_FILE.read_text(encoding="utf-8").strip()
+    if len(key) < MIN_KEY_LENGTH:
+        raise SystemExit(SHORT_KEY)
+    return key
 
 
 KEY = secret_key()
 
 
+def key_matches(given):
+    return len(KEY) >= MIN_KEY_LENGTH and hmac.compare_digest(given.encode(), KEY.encode())
+
+
 @app.before_request
 def only_with_key():
     given = request.args.get("key") or request.cookies.get("key") or ""
-    if not hmac.compare_digest(given.encode(), KEY.encode()):
+    if not key_matches(given):
         abort(404)
     if request.method == "POST" and request.headers.get("X-Chihuahua") != "1":
         abort(403)
@@ -44,27 +54,30 @@ def only_with_key():
 
 @app.after_request
 def remember_key(response):
-    if hmac.compare_digest(request.args.get("key", "").encode(), KEY.encode()):
+    if key_matches(request.args.get("key", "")):
         response.set_cookie("key", KEY, httponly=True, samesite="Strict", max_age=365 * 24 * 3600)
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
 
 def progress_is_fresh():
-    return time.time() - json.loads(PROGRESS_FILE.read_text(encoding="utf-8"))["updated"] < terminal.SECONDS_BEFORE_STALLED
+    live = live_from_text(PROGRESS_FILE.read_text(encoding="utf-8", errors="replace"))
+    if live is None:
+        raise ValueError(f"{PROGRESS_FILE.name} could not be read")
+    return time.time() - live["updated"] < terminal.SECONDS_BEFORE_STALLED
 
 
 def busy():
     try:
         return progress_is_fresh()
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError):
         return job is not None and job.poll() is None
 
 
 def stoppable():
     try:
         return progress_is_fresh()
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError):
         return False
 
 
