@@ -183,4 +183,14 @@ run = history()[-1]
 assert run["error"] == STOPPED and "tested" not in run
 assert model_file.read_bytes() == before_stop
 assert not stop_request.exists() and not (home / train.PROGRESS_NAME).exists()
+real_build, real_loss = train.build_model, train.nn.BCEWithLogitsLoss
+train.build_model = lambda pretrained: real_build(pretrained=False)
+train.nn.BCEWithLogitsLoss = lambda pos_weight: lambda guess, truth: (guess * 0).sum() + float("nan")
+entry = {}
+try:
+    train.train_model(items, items, 1, entry, lambda **now: None)
+    raise AssertionError("a NaN loss was trained on")
+except train.TrainingDiverged as e:
+    assert str(e) == train.DIVERGED and entry["losses"] == []
+train.build_model, train.nn.BCEWithLogitsLoss = real_build, real_loss
 print("OK")

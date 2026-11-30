@@ -6,20 +6,21 @@ from pathlib import Path
 from flask import Flask, jsonify, request, send_from_directory
 from PIL import Image
 
-from model.network import ROOT, load_image, load_model, predict
+from model.network import ROOT, TooManyPixels, load_image, load_model, predict
+from monitor.runs import FiniteJSONProvider
 
 MODEL_FILE = ROOT / "published.pt"
 GAME_FOLDER = ROOT / "game"
 GAME_FILE_TYPES = {".js": "text/javascript", ".css": "text/css", ".html": "text/html"}
 PUBLIC_GAME_FILE_NAME = re.compile(r"[a-z_]+\.(js|css|html)")
 
-PIXELS_BEFORE_WARNING_REFUSED_AT_DOUBLE = 16_000_000
+MAX_PIXELS = 16_000_000
 MAX_PARALLEL_PREDICTIONS = 2
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
-Image.MAX_IMAGE_PIXELS = PIXELS_BEFORE_WARNING_REFUSED_AT_DOUBLE
 parallel_predictions = threading.BoundedSemaphore(MAX_PARALLEL_PREDICTIONS)
 
 app = Flask(__name__)
+app.json = FiniteJSONProvider(app)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
 cache = {}
 
@@ -46,8 +47,8 @@ def classify():
     content = file.read()
     with parallel_predictions:
         try:
-            img = load_image(io.BytesIO(content))
-        except Image.DecompressionBombError:
+            img = load_image(io.BytesIO(content), MAX_PIXELS)
+        except (TooManyPixels, Image.DecompressionBombError):
             return jsonify(error="That photo has too many pixels. Use a smaller version."), 400
         except Exception:
             return jsonify(error="That photo could not be read. Use a JPG, PNG, WebP or BMP file."), 400

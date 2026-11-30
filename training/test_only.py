@@ -1,5 +1,4 @@
 import argparse
-import json
 import os
 import random
 import time
@@ -8,7 +7,7 @@ from pathlib import Path
 
 from model.network import MODEL_FILE, ROOT, load_model
 from monitor import terminal
-from monitor.runs import COUNTED, TEST_ONLY_KIND, is_test_only
+from monitor.runs import COUNTED, TEST_ONLY_KIND, as_line, is_test_only, run_from_line
 from training import train
 
 ATTEMPTS_WHILE_LOCKED = 10
@@ -42,13 +41,10 @@ def run_to_fill(runs, model_written, images):
 def with_training_result(text, run_time, training):
     lines = text.splitlines(keepends=True)
     for i, line in enumerate(lines):
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(entry, dict) and entry.get("time") == run_time:
+        entry = run_from_line(line)
+        if entry and entry["time"] == run_time:
             ending = line[len(line.rstrip("\r\n")):]
-            lines[i] = json.dumps({**entry, "training_result": training}, ensure_ascii=False) + ending
+            lines[i] = as_line({**entry, "training_result": training}) + ending
             break
     return "".join(lines)
 
@@ -75,12 +71,7 @@ def write_training_result(model_file, model_written, images, training):
     history = model_file.with_name(train.HISTORY_NAME)
     with history.open(encoding="utf-8", newline="") as f:
         text = f.read()
-    runs = []
-    for line in text.splitlines():
-        try:
-            runs.append(json.loads(line))
-        except ValueError:
-            continue
+    runs = [run for run in map(run_from_line, text.splitlines()) if run]
     run_time, reason = run_to_fill(runs, model_written, images)
     train.log(reason)
     if run_time is None:

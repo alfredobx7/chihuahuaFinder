@@ -1,4 +1,3 @@
-import json
 import math
 import os
 import re
@@ -11,7 +10,8 @@ from pathlib import Path
 
 from monitor.glossary import GLOSSARY, explained
 from monitor.live import STOP_NAME, STOPPED, share_done
-from monitor.runs import FIELDS, GOAL_FIELDS, GROUPS, TEST_ONLY_KIND, is_test_only, logs_of, metrics, share
+from monitor.runs import (FIELDS, GOAL_FIELDS, GROUPS, TEST_ONLY_KIND, as_line, is_test_only, live_from_text, logs_of,
+                         metrics, record_from_text, run_from_line, share)
 
 ROOT = Path(__file__).resolve().parents[1]
 HERE = Path(__file__).resolve().parent
@@ -45,22 +45,17 @@ def strip_control_codes(text):
 
 
 def load(root=ROOT):
-    runs = []
     try:
         lines = (root / "history.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         lines = []
-    for line in lines:
-        try:
-            runs.append(json.loads(line))
-        except ValueError:
-            continue
+    runs = [run for run in map(run_from_line, lines) if run]
     try:
-        live = json.loads((root / "progress.json").read_text(encoding="utf-8", errors="replace"))
-        if not any(r["time"] == live["time"] for r in runs):
-            runs.append(live)
-    except (OSError, ValueError):
-        pass
+        live = live_from_text((root / "progress.json").read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        live = None
+    if live and not any(r["time"] == live["time"] for r in runs):
+        runs.append(live)
     return runs
 
 
@@ -107,7 +102,7 @@ def start_training(root=ROOT, test_only=False):
     if test_only and not (root / MODEL_NAME).exists():
         raise ValueError(MISSING_MODEL)
     (root / STOP_NAME).unlink(missing_ok=True)
-    (root / "progress.json").write_text(json.dumps(
+    (root / "progress.json").write_text(as_line(
         {"time": datetime.now().astimezone().isoformat(timespec="seconds"), "now": {"starting": True},
          "updated": time.time(), **({"kind": TEST_ONLY_KIND} if test_only else {})}), encoding="utf-8")
     module = "training.test_only" if test_only else "training.train"
@@ -120,8 +115,10 @@ def start_training(root=ROOT, test_only=False):
 
 def published(root=ROOT):
     try:
-        record = json.loads((root / RECORD_NAME).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        record = record_from_text((root / RECORD_NAME).read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return None
+    if record is None:
         return None
     run = next((r for r in load(root) if r.get("time") == record.get("run")), {})
     return {**record, "metrics": metrics(run)}
@@ -157,7 +154,7 @@ def publish(runs, root=ROOT):
             time.sleep(0.5)
     record = {"time": datetime.now().astimezone().isoformat(timespec="seconds"), "run": run["time"],
               "metrics": metrics(run)}
-    (root / RECORD_NAME).write_text(json.dumps(record), encoding="utf-8")
+    (root / RECORD_NAME).write_text(as_line(record), encoding="utf-8")
     return runs.index(run) + 1
 
 

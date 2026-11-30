@@ -7,9 +7,9 @@
 | `model/` | `network.py`: the network, `load_image`, `predict`, `MODEL_FILE` |
 | `training/` | `train.py`: the training run. `test_only.py`: scores `chihuahua.pt` on the test images without training. `test_train.py` |
 | `dataset/` | `sort_images.py`: sorts a dataset by file name. `test_sort_images.py` |
+| `lint/` | `run_all.py` runs every rule: `no_comments`, `history_lines`, `finite_json`, `key_compare`, `pixel_limit`. Shared helpers in `python_rules.py`. `test_no_comments.py`, `test_rules.py` |
 | `monitor/` | `app.py`: the training dashboard. `terminal.py`: the terminal view, runs and publishing. `runs.py`: test-only runs and the training and test logs. `glossary.py`: the words explained in the terminal's Index view (key 6). `live.py`: how much of a running run is done, and the stop request. `monitor.html`, `static/`. `test_app.py`, `test_terminal.py`, `test_live.py` |
 | `public_site/` | `app.py`: the public page. `public.html`, `static/`. `test_app.py` |
-| `lint/` | `no_comments.py`: fails on comments and docstrings. A test for it |
 | `data/` | The images. `chihuahua/` and `inte_chihuahua/`, each with an optional `train_only/` |
 | `docs/` | This reference and the architecture explanation |
 
@@ -37,6 +37,7 @@
 | `python -m monitor.terminal` | Opens the terminal view |
 | `python -m monitor.terminal --once` | Prints every view once and exits |
 | `python -m public_site.app` | Starts the public page on port 8000 |
+| `python -m lint.run_all` | Runs every lint rule and exits with 1 if any of them finds a problem |
 | `python -m lint.no_comments` | Lists comments and docstrings and exits with 1 if it finds any |
 
 ## Terminal keys
