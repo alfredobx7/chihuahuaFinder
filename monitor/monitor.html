@@ -7,6 +7,11 @@
 <main>
   <h1>Training monitor</h1>
   <p id="status" class="live" role="status" hidden></p>
+  <div id="live" hidden>
+    <progress id="bar" max="100" value="0" aria-label="Share of the run that is done"></progress>
+    <strong id="percent"></strong>
+    <button id="stopButton" class="action stop">Stop</button>
+  </div>
 
   <section id="publish">
     <h2>Train and publish</h2>
@@ -17,7 +22,7 @@
     <p id="publishNote" role="status"></p>
   </section>
 
-  <div id="tiles" class="tiles"></div>
+  <div id="tiles"></div>
   <p id="note" class="soft"></p>
 
   <section><h2>Result run by run</h2><p class="soft">Numbers match the table. Failed, running and test-only runs are left out.</p><div id="overTime"></div></section>
@@ -33,6 +38,7 @@
 
   <h2 id="picked"></h2>
   <section><h3>Data used</h3><ul id="data"></ul></section>
+  <div id="result" class="pair"></div>
   <div class="pair">
     <section><h3>Loss per epoch, training images (lower is better)</h3><div id="loss"></div></section>
     <section><h3>Result on the test images after each epoch</h3><div id="perEpoch"></div></section>
@@ -53,5 +59,6 @@
 </main>
 <div id="tip" hidden></div>
 <script src="/static/chart.js"></script>
+<script src="/static/live.js"></script>
 <script src="/static/monitor.js"></script>
 </html>

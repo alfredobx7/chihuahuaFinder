@@ -7,7 +7,7 @@
 | `model/` | `network.py`: the network, `load_image`, `predict`, `MODEL_FILE` |
 | `training/` | `train.py`: the training run. `test_only.py`: scores `chihuahua.pt` on the test images without training. `test_train.py` |
 | `dataset/` | `sort_images.py`: sorts a dataset by file name. `test_sort_images.py` |
-| `monitor/` | `app.py`: the training dashboard. `terminal.py`: the terminal view, runs and publishing. `runs.py`: test-only runs and the training and test logs. `glossary.py`: the words explained in the terminal's Index view (key 6). `monitor.html`, `static/`. `test_app.py`, `test_terminal.py` |
+| `monitor/` | `app.py`: the training dashboard. `terminal.py`: the terminal view, runs and publishing. `runs.py`: test-only runs and the training and test logs. `glossary.py`: the words explained in the terminal's Index view (key 6). `live.py`: how much of a running run is done, and the stop request. `monitor.html`, `static/`. `test_app.py`, `test_terminal.py`, `test_live.py` |
 | `public_site/` | `app.py`: the public page. `public.html`, `static/`. `test_app.py` |
 | `lint/` | `no_comments.py`: fails on comments and docstrings. A test for it |
 | `data/` | The images. `chihuahua/` and `inte_chihuahua/`, each with an optional `train_only/` |

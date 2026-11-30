@@ -10,8 +10,14 @@ GLOSSARY = (
         ("train_only", "A folder for photos that are only used for training, never for the test, "
                        "because the base network may already know them."),
         ("Run", "One training or one test-only run. Each run gets its own row in the table."),
-        ("Test-only run (T)", "Checks the latest trained model on the test images again, without training. "
-                              "The model does not change. Shown as Test plus a number, or T in the terminal."),
+        ("Progress bar", "How much of the running training or test is done. In a training the epochs are almost all "
+                         "of it, and the last few percent are measuring the training images."),
+        ("Stop", "Ends the running training or test within a few seconds. No new model is saved: "
+                 "chihuahua.pt and the public page keep the model they had. The row shows stopped."),
+        ("Test-only run (T)", "Checks the current model, chihuahua.pt, on the training images and the test images "
+                              "again, without training. It takes about 10 minutes and the model does not change. If the "
+                              "latest training saved this model but has no training numbers, they are added to its row. "
+                              "Shown as Test plus a number, or T in the terminal."),
     )),
     ("Training numbers", (
         ("Images", "All photos found in the data folder: chihuahuas plus everything else."),
@@ -20,22 +26,25 @@ GLOSSARY = (
         ("Batch", "A small group of photos. The model adjusts itself a little after every batch."),
         ("Loss, Last loss", "A number for how wrong the model still is on the training images. Lower is better, "
                             "0 would be perfect. Last loss is the value after the final epoch."),
-        ("Training: right", "The share of training images the model answers correctly at the end. If it is much "
-                            "higher than Test: right, the model has memorised its photos instead of learning "
-                            "what a chihuahua looks like."),
     )),
-    ("Test numbers", (
-        ("Test: found", "Of all the real chihuahuas in the test, how many the model found. "
-                        "Low means it misses chihuahuas."),
-        ("Test: yes correct", "Of all the times the model said \"chihuahua\", how often it was right. "
-                              "Low means it says yes too easily."),
-        ("Test: right", "The share of all test images answered correctly, yes and no together. It can look high "
-                        "even for a weak model, because most test images are not chihuahuas."),
-        ("Test: wrong", "How many test images got the wrong answer, out of all test images."),
-        ("Missed", "A chihuahua the model said no to."),
+    ("Results", (
+        ("Training and Test", "The same four results are shown for both groups and mean the same thing. Training is "
+                              "measured on the training images at the end, without the small random changes used while "
+                              "learning. Test is measured on the test images. If training is much higher than test, the "
+                              "model has memorised its photos instead of learning what a chihuahua looks like."),
+        ("Right", "The share of all images answered correctly, yes and no together. It can look high even for a "
+                  "weak model, because most images are not chihuahuas."),
+        ("Chihuahuas right", "Of all the chihuahua photos, how many the model called chihuahua. "
+                             "Low means it misses chihuahuas."),
+        ("Chihuahuas missed", "Of all the chihuahua photos, how many the model said no to. "
+                              "Chihuahuas right and Chihuahuas missed add up to 100 %."),
+        ("Yes correct", "Of all the times the model said chihuahua, how often it was right. "
+                        "Low means it says yes too easily."),
         ("False yes", "Something else, such as another dog or a cat, that the model called a chihuahua."),
         ("Guessed % chihuahua", "How sure the model is. At 50 % or more its answer is yes."),
-        ("Goal", "At least 90 % on Test: found and Test: yes correct. A number below the goal is shown inverted."),
+        ("Goal", "At least 90 % on Chihuahuas right and Yes correct, in training and in test. "
+                 "A number below the goal is shown inverted."),
+        ("–", "Not measured. Old runs have no training numbers, because their models were not kept."),
     )),
     ("Inside the model", (
         ("Weights", "The numbers inside the model that decide its answers. Training changes them."),
