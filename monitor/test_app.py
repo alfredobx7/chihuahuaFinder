@@ -27,15 +27,26 @@ first = client.get("/monitor?key=" + app.KEY)
 assert first.status_code == 200 and "HttpOnly" in first.headers["Set-Cookie"] and "SameSite=Strict" in first.headers["Set-Cookie"]
 assert client.get("/monitor/data").status_code == 200 and first.headers["Referrer-Policy"] == "no-referrer"
 index_terms = [term for _, entries in client.get("/monitor/data").json["glossary"] for term, _ in entries]
-assert {"Test: found", "Test: yes correct", "Training: right", "Loss, Last loss"} <= set(index_terms)
+assert {"Right", "Chihuahuas right", "Chihuahuas missed", "Yes correct", "Training and Test", "Loss, Last loss"} <= set(index_terms)
 assert b'id="index"' in client.get("/monitor").data
 assert b"function chart(" in client.get("/static/chart.js").data
 assert client.get("/").headers["Location"] == "/monitor"
 assert app.secret_key() == app.KEY
 assert client.post("/train").status_code == 403
+app.STOP_FILE = tmp / "stop.request"
+assert client.post("/stop").status_code == 403
+nothing = client.post("/stop", headers=H)
+assert nothing.status_code == 409 and not app.STOP_FILE.exists()
 app.PROGRESS_FILE.write_text(json.dumps({"updated": time.time()}))
 assert client.post("/train", headers=H).status_code == 409
 assert client.post("/test", headers=H).status_code == 409
+assert client.post("/stop", headers=H).status_code == 200 and app.STOP_FILE.exists()
+app.STOP_FILE.unlink()
+app.PROGRESS_FILE.write_text(json.dumps({"updated": 0}))
+assert client.post("/stop", headers=H).status_code == 409 and not app.STOP_FILE.exists()
+app.STOP_FILE.write_text("")
+assert b'id="stopButton"' in client.get("/monitor").data and b"function showLive(" in client.get("/static/live.js").data
+app.STOP_FILE.unlink()
 app.PROGRESS_FILE.unlink()
 assert client.post("/test").status_code == 403
 real_start = app.terminal.start_training

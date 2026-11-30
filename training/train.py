@@ -14,7 +14,8 @@ from torch.utils.data import DataLoader, Dataset
 from torchvision import transforms as T
 
 from model.network import MODEL_FILE, ROOT, build_model, load_image, normalize, preprocess
-from monitor.runs import TEST_ONLY_KIND
+from monitor.live import STOP_NAME, STOPPED
+from monitor.runs import COUNTED, TEST_ONLY_KIND
 
 CLASSES = {"inte_chihuahua": 0, "chihuahua": 1}
 TRAIN_ONLY = "train_only"
@@ -154,7 +155,7 @@ def train_model(train_items, test_items, epochs, entry, save_progress):
                    for name, p in net.classifier.named_parameters()}
         net.eval()
         with torch.random.fork_rng():
-            scores = score(net, test_items)
+            scores = score(net, test_items, lambda step, steps: save_progress(testing=True))
         result = count(test_items, scores)
         log(f"Epoch {epoch + 1}/{epochs} on the test images: found {result['found']}/{result['real']}, "
             f"right {result['right']}/{result['tested']}", "test")
@@ -211,13 +212,19 @@ def main():
     recorded(args.out, lambda entry, save_progress: run(args, entry, save_progress))
 
 
+class StoppedByUser(SystemExit):
+    pass
+
+
 def recorded(model_file, body, **fields):
     started = time.time()
     log_lines.clear()
     entry = {"time": datetime.now().astimezone().isoformat(timespec="seconds"), **fields}
-    progress = model_file.with_name(PROGRESS_NAME)
+    progress, stop_request = model_file.with_name(PROGRESS_NAME), model_file.with_name(STOP_NAME)
 
     def save_progress(**now):
+        if stop_request.exists():
+            raise StoppedByUser(STOPPED)
         try:
             unfinished = progress.with_suffix(".json.tmp")
             unfinished.write_text(json.dumps({**entry, "now": now, "updated": time.time()}), encoding="utf-8")
@@ -238,10 +245,11 @@ def recorded(model_file, body, **fields):
                          else {part: joined_log(part) for part in LOG_PARTS})
         with model_file.with_name(HISTORY_NAME).open("a", encoding="utf-8") as f:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        try:
-            progress.unlink(missing_ok=True)
-        except OSError:
-            pass
+        for leftover in (progress, stop_request):
+            try:
+                leftover.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def run(args, entry, save_progress):
@@ -259,6 +267,7 @@ def run(args, entry, save_progress):
     net, scores = train_model(train_items, test_items, args.epochs, entry, save_progress)
     entry["training_result"] = training_result(net, train_items, save_progress)
     result = report(test_items, scores, args.data)
+    save_progress(saving=True)
     unfinished = args.out.with_suffix(".tmp")
     torch.save(net.state_dict(), unfinished)
     for attempt in range(10):
@@ -277,9 +286,9 @@ def training_result(net, train_items, save_progress):
     net.eval()
     scores = score(net, train_items, lambda step, steps: save_progress(measuring="training", step=step, steps=steps))
     result = count(train_items, scores)
-    log(f"\nResult on the training images (no augmentation): {result['right']}/{result['tested']} right "
-        f"({result['right'] / result['tested']:.1%})")
-    return {"right": result["right"], "tested": result["tested"]}
+    log(f"\nResult on the training images (no augmentation): right {result['right']}/{result['tested']}, "
+        f"chihuahuas right {result['found']}/{result['real']}, yes correct {result['found']}/{result['yes']}")
+    return {key: result[key] for key in COUNTED}
 
 
 if __name__ == "__main__":

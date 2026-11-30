@@ -10,7 +10,8 @@ from datetime import datetime
 from pathlib import Path
 
 from monitor.glossary import GLOSSARY, explained
-from monitor.runs import TEST_ONLY_KIND, is_test_only, logs_of
+from monitor.live import STOP_NAME, STOPPED, share_done
+from monitor.runs import FIELDS, GOAL_FIELDS, GROUPS, TEST_ONLY_KIND, is_test_only, logs_of, metrics, share
 
 ROOT = Path(__file__).resolve().parents[1]
 HERE = Path(__file__).resolve().parent
@@ -63,22 +64,8 @@ def load(root=ROOT):
     return runs
 
 
-def share(a, b):
-    return None if not b else 100 * a / b
-
-
 def finished(run):
     return "tested" in run
-
-
-def metrics(result):
-    trained = result.get("training_result") or {"right": 0, "tested": 0}
-    return {"training_right": share(trained["right"], trained["tested"]),
-            "found": share(result["found"], result["real"]),
-            "correct": share(result["found"], result["yes"]),
-            "right": share(result["right"], result["tested"]),
-            "missed": result["real"] - result["found"],
-            "false_yes": result["yes"] - result["found"]}
 
 
 def percent(value):
@@ -87,6 +74,19 @@ def percent(value):
 
 def graded(value):
     return percent(value) if value is None or value >= GOAL else paint(INVERSE, percent(value))
+
+
+def marked(key, value):
+    return graded(value) if key in GOAL_FIELDS else percent(value)
+
+
+def value_of(m, group, key):
+    return m[group][key] if m[group] else None
+
+
+def summary(test):
+    return (f"chihuahuas right {graded(test['chihuahuas_right'])}   yes correct {graded(test['yes_correct'])}   "
+            f"right {percent(test['right'])}")
 
 
 def number(value):
@@ -106,6 +106,7 @@ def clock(run):
 def start_training(root=ROOT, test_only=False):
     if test_only and not (root / MODEL_NAME).exists():
         raise ValueError(MISSING_MODEL)
+    (root / STOP_NAME).unlink(missing_ok=True)
     (root / "progress.json").write_text(json.dumps(
         {"time": datetime.now().astimezone().isoformat(timespec="seconds"), "now": {"starting": True},
          "updated": time.time(), **({"kind": TEST_ONLY_KIND} if test_only else {})}), encoding="utf-8")
@@ -119,9 +120,11 @@ def start_training(root=ROOT, test_only=False):
 
 def published(root=ROOT):
     try:
-        return json.loads((root / RECORD_NAME).read_text(encoding="utf-8"))
+        record = json.loads((root / RECORD_NAME).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    run = next((r for r in load(root) if r.get("time") == record.get("run")), {})
+    return {**record, "metrics": metrics(run)}
 
 
 def candidate(runs):
@@ -165,8 +168,11 @@ def dashboard_data(root=ROOT):
             result["metrics"] = metrics(result)
         run["logs"] = logs_of(run)
     record = published(root)
-    return {"runs": runs, "goal": GOAL, "glossary": GLOSSARY,"published": record and {**record, "number": number_of(runs, record)},
-            "status": ANSI.sub("", " ".join(status(runs[-1], 0)[:1])) if runs else ""}
+    return {"runs": runs, "goal": GOAL, "glossary": GLOSSARY, "fields": FIELDS, "goal_fields": GOAL_FIELDS,
+            "groups": GROUPS, "published": record and {**record, "number": number_of(runs, record)},
+            "status": ANSI.sub("", " ".join(status(runs[-1], 0)[:1])) if runs else "",
+            "progress": share_done(runs[-1]) if training_now(runs) else None,
+            "stopping": (root / STOP_NAME).exists(), "stopped": STOPPED}
 
 
 def number_of(runs, record):
@@ -176,7 +182,7 @@ def number_of(runs, record):
 def confirm_lines(runs, root=ROOT, asking_for="publish"):
     if asking_for == "test":
         return [paint("1;7", " RUN THE TEST ONLY? "),
-                f"  Scores {MODEL_NAME} on the test images again. Nothing is trained or published.",
+                f"  Scores {MODEL_NAME} on the training and test images, about 10 minutes. Nothing is trained or published.",
                 paint(BOLD, "  Y = start   any other key = cancel")]
     if asking_for == "train":
         found = [sum(1 for p in (root / "data" / f).iterdir() if p.is_file() and p.name != ".gitkeep")
@@ -188,16 +194,14 @@ def confirm_lines(runs, root=ROOT, asking_for="publish"):
     run = candidate(runs)
     if run is None:
         return [paint(INVERSE, " No finished training to publish. Press any key. ")]
-    m, now = metrics(run), published(root)
+    m, now = metrics(run)["test"], published(root)
     lines = [paint("1;7", f" PUBLISH RUN {runs.index(run) + 1} ({clock(run)}) TO THE PUBLIC PAGE? "),
-             f"  This run:        found {graded(m['found'])}   correct yes {graded(m['correct'])}   right {percent(m['right'])}"]
+             f"  This run:        {summary(m)}"]
     if now:
-        n, old = number_of(runs, now), now["metrics"]
-        lines.append(f"  Published now:   found {graded(old['found'])}   correct yes {graded(old['correct'])}   "
-                     f"right {percent(old['right'])}   (run {n or '?'})")
+        lines.append(f"  Published now:   {summary(now['metrics']['test'])}   (run {number_of(runs, now) or '?'})")
     else:
         lines.append("  Published now:   nothing")
-    if any(v is None or v < GOAL for v in (m["found"], m["correct"])):
+    if any(m[key] is None or m[key] < GOAL for key in GOAL_FIELDS):
         lines.append(paint(INVERSE, f" Below the {GOAL} % goal. "))
     lines.append(paint(BOLD, "  Y = publish   any other key = cancel"))
     return lines
@@ -299,6 +303,45 @@ def status(run, width):
     return [paint(BOLD, "Training: ") + text, bar(part, max(10, width - 8)) + f" {part:.0%}"]
 
 
+COLUMN = 7
+SHORT_LABELS = {"right": ("", "Right"), "chihuahuas_right": ("Chih.", "right"),
+                "chihuahuas_missed": ("Chih.", "missed"), "yes_correct": ("Yes", "correct")}
+
+
+def cell(text):
+    return " " * (COLUMN - len(ANSI.sub("", text))) + text
+
+
+def four(cells):
+    return " ".join(cell(text) for text in cells)
+
+
+def scored(m, group):
+    return four(marked(key, value_of(m, group, key)) for key, _ in FIELDS)
+
+
+def table_head():
+    labels = [four(SHORT_LABELS[key][line] for key, _ in FIELDS) for line in (0, 1)]
+    return [paint(BOLD, " " * 19 + "── TRAINING ".ljust(53, "─") + "  " + "── TEST ".ljust(31, "─")),
+            paint(BOLD, " " * 33 + f"{'Last':>6}  {labels[0]}  {labels[0]}"),
+            paint(BOLD, f"  {'#':>3} {'Start':<11}  {'Images':>6} {'Train':>6} {'loss':>6}  {labels[1]}  {labels[1]}  Time")]
+
+
+def table_row(run, i, pick):
+    test_only = is_test_only(run)
+    images = number(sum(run["images"].values())) if "images" in run and not test_only else "–"
+    name = f"{'T' if test_only else ''}{i + 1}"
+    loss = f"{run['losses'][-1]:.3f}" if run.get("losses") else "–"
+    start = datetime.fromisoformat(run["time"]).strftime("%m-%d %H:%M")
+    head = (f"{'▶' if i == pick else ' '} {name:>3} {start:<11}  {images:>6} "
+            f"{number(run['trained']) if 'trained' in run else '–':>6} {loss:>6}")
+    if finished(run):
+        m = metrics(run)
+        return f"{head}  {scored(m, 'training')}  {scored(m, 'test')}  {duration(run.get('seconds'))}"
+    state = paint(INVERSE, "failed: " + strip_control_codes(run["error"])) if "error" in run else paint(BOLD, "running")
+    return f"{head}  {four(['–'] * len(FIELDS))}  {state}"
+
+
 def overview(runs, pick, width):
     done = [r for r in runs if finished(r) and not is_test_only(r)]
     out = []
@@ -306,57 +349,52 @@ def overview(runs, pick, width):
         last = metrics(done[-1])
         before = metrics(done[-2]) if len(done) > 1 else None
 
-        def delta(key):
-            if not before or last[key] is None or before[key] is None:
+        def delta(group, key):
+            now, old = value_of(last, group, key), before and value_of(before, group, key)
+            if now is None or old is None:
                 return ""
-            return paint(DIM, f" ({last[key] - before[key]:+.1f} points vs previous)")
-        out += [title("Latest finished training", width),
-                f"  Training: right      {percent(last['training_right'])}{delta('training_right')}",
-                f"  Test: found          {graded(last['found'])}{delta('found')}",
-                f"  Test: yes correct    {graded(last['correct'])}{delta('correct')}",
-                f"  Test: right          {percent(last['right'])}{delta('right')}",
-                paint(DIM, f"  Inverted = below the goal. Goal: at least {GOAL} % on the first two."),
+            return paint(DIM, f" ({now - old:+.1f} points vs previous)")
+        out.append(title("Latest finished training", width))
+        for group, name in GROUPS:
+            out.append(paint(BOLD, f"  {name.upper()}"))
+            out += [f"    {label:<20}{cell(marked(key, value_of(last, group, key)))}{delta(group, key)}" for key, label in FIELDS]
+        out += [paint(DIM, f"  Inverted = below the goal. Goal: at least {GOAL} % on Chihuahuas right and Yes correct."),
                 paint(DIM, "  The test images change when images are added, so compare runs with care."), ""]
-        rows = [metrics(r) for r in done]
+        rows = [metrics(r)["test"] for r in done]
         numbers = [str(i + 1) for i, r in enumerate(runs) if r in done]
-        out += [title("Result run by run (%)", width),
-                *chart([("Chihuahuas found", "●", [m["found"] for m in rows]),
-                        ("Correct yes answers", "□", [m["correct"] for m in rows])], width, " %", numbers),
+        out += [title("Test result run by run (%)", width),
+                *chart([("Chihuahuas right", "●", [m["chihuahuas_right"] for m in rows]),
+                        ("Yes correct", "□", [m["yes_correct"] for m in rows])], width, " %", numbers),
                 paint(DIM, "  Number = run number in the table below. Failed, running and test-only runs are left out."), ""]
     out += [title("All runs", width),
             paint(DIM, "  Training images teach the model. Test images (about 20 %) are never trained on."),
-            paint(BOLD, " " * 26 + "── TRAINING ".ljust(35, "─") + "  " + "── TEST ".ljust(46, "─")),
-            paint(BOLD, "     #  Start             Images   Train  Last loss     Right     Found    Yes ok     Right  Wrong         Time")]
-    for i, r in enumerate(runs):
-        test_only = is_test_only(r)
-        images = number(sum(r["images"].values())) if "images" in r and not test_only else "–"
-        name = f"{'T' if test_only else ''}{i + 1}"
-        head = f"{'▶' if i == pick else ' '} {name:>4}  {clock(r)}  {images:>6}  {number(r['trained']) if 'trained' in r else '–':>6}"
-        loss = f"{r['losses'][-1]:.3f}" if r.get("losses") else "–"
-        loss = f"{loss:>9}  {percent(metrics(r)['training_right']) if finished(r) else '–':>8}"
-        if finished(r):
-            m = metrics(r)
-            cells = "  ".join(" " * (8 - len(percent(m[k]))) + graded(m[k]) for k in ("found", "correct"))
-            tail = f"{cells}  {percent(m['right']):>8}  {r['tested'] - r['right']:>4} of {r['tested']:<4}  {duration(r.get('seconds'))}"
-        elif "error" in r:
-            tail = paint(INVERSE, "failed: " + strip_control_codes(r["error"]))
-        else:
-            tail = paint(BOLD, "running")
-        out.append(f"{head}  {loss}  {tail}")
-    return out
+            paint(DIM, "  Percent of images. Chih. = Chihuahuas. Training numbers are measured without augmentation."),
+            *table_head()]
+    return out + [table_row(r, i, pick) for i, r in enumerate(runs)]
+
+
+def result_lines(result):
+    if result is None:
+        return ["    Not measured for this run."]
+    lines = []
+    for key, label in FIELDS:
+        if key not in result["counts"]:
+            lines.append(f"    {label + ':':<20}–")
+            continue
+        part, whole = result["counts"][key]
+        extra = f", {number(result['false_yes'])} false yes" if key == "yes_correct" else ""
+        lines.append(f"    {label + ':':<20}{number(part)} of {number(whole)} ({marked(key, result[key])}){extra}")
+    return lines
 
 
 def detail(run, width):
-    out = ([title("Test-only run", width), f"  Scored {MODEL_NAME} on the test images. Nothing was trained."]
+    out = ([title("Test-only run", width), f"  Scored {MODEL_NAME} again. Nothing was trained."]
            if is_test_only(run) else training_detail(run, width))
     if finished(run):
-        m, trained = metrics(run), run.get("training_result")
-        out += ["", title("Final result", width),
-                "  Training: right:     " + (f"{trained['right']} of {trained['tested']} ({percent(m['training_right'])})"
-                                             if trained else "–"),
-                f"  Test: found:         {run['found']} of {run['real']} ({graded(m['found'])}), missed {m['missed']}",
-                f"  Test: yes correct:   {run['found']} of {run['yes']} ({graded(m['correct'])}), false yes {m['false_yes']}",
-                f"  Test: right:         {run['right']} of {run['tested']} ({percent(m['right'])})"]
+        m = metrics(run)
+        out += ["", title("Final result", width)]
+        for group, name in GROUPS:
+            out += [paint(BOLD, f"  {name.upper()} IMAGES"), *result_lines(m[group])]
     if "error" in run:
         out += ["", paint(INVERSE, "  Failed: " + strip_control_codes(run["error"]))]
     return out
@@ -383,9 +421,9 @@ def training_detail(run, width):
     out += chart([("Loss", "●", run.get("losses", []))], width)
     out += ["", title("Result on the test images after each epoch (%)", width)]
     if run.get("epochs"):
-        rows = [metrics(e) for e in run["epochs"]]
-        out += chart([("Chihuahuas found", "●", [m["found"] for m in rows]),
-                      ("Correct yes answers", "□", [m["correct"] for m in rows])], width, " %")
+        rows = [metrics(e)["test"] for e in run["epochs"]]
+        out += chart([("Chihuahuas right", "●", [m["chihuahuas_right"] for m in rows]),
+                      ("Yes correct", "□", [m["yes_correct"] for m in rows])], width, " %")
     else:
         out.append(paint(DIM, "  Not saved. Measured from the next training."))
     return out

@@ -9,9 +9,11 @@ from flask import Flask, abort, jsonify, redirect, request, send_from_directory
 
 from model.network import ROOT
 from monitor import terminal
+from monitor.live import STOP_NAME
 
 DATA = ROOT / "data"
 PROGRESS_FILE = ROOT / "progress.json"
+STOP_FILE = ROOT / STOP_NAME
 KEY_FILE = ROOT / "monitor.key"
 
 app = Flask(__name__)
@@ -48,11 +50,22 @@ def remember_key(response):
     return response
 
 
+def progress_is_fresh():
+    return time.time() - json.loads(PROGRESS_FILE.read_text(encoding="utf-8"))["updated"] < terminal.SECONDS_BEFORE_STALLED
+
+
 def busy():
     try:
-        return time.time() - json.loads(PROGRESS_FILE.read_text(encoding="utf-8"))["updated"] < terminal.SECONDS_BEFORE_STALLED
+        return progress_is_fresh()
     except (OSError, ValueError, KeyError):
         return job is not None and job.poll() is None
+
+
+def stoppable():
+    try:
+        return progress_is_fresh()
+    except (OSError, ValueError, KeyError):
+        return False
 
 
 @app.get("/")
@@ -90,6 +103,15 @@ def start_training():
 @app.post("/test")
 def start_test():
     return start_job(test_only=True)
+
+
+@app.post("/stop")
+def stop():
+    with lock:
+        if not stoppable():
+            return jsonify(error="Nothing is running."), 409
+        STOP_FILE.write_text("", encoding="utf-8")
+    return jsonify(message="Stopping. The run ends within a few seconds and chihuahua.pt keeps the model it had.")
 
 
 @app.post("/publish")

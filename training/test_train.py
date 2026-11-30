@@ -91,6 +91,7 @@ items = [(path, train.CLASSES[path.parent.name]) for path in sorted(fixture.rglo
 train.log_lines.clear()
 trained = train.training_result(net.eval(), items, lambda **now: None)
 assert trained["tested"] == 6 and 0 <= trained["right"] <= 6
+assert trained["real"] == sum(label for _, label in items) and 0 <= trained["found"] <= trained["real"]
 assert [part for part, _ in train.log_lines] == ["training"] and "training images" in train.log_lines[0][1]
 
 torch.save(net.state_dict(), model_file)
@@ -104,6 +105,49 @@ assert set(run["logs"]) == {"test"} and run["logs"]["test"] == run["log"] and "R
 assert "images have changed" in run["log"]
 assert model_file.read_bytes() == saved and not (home / terminal.PUBLISHED_NAME).exists()
 assert not (home / train.PROGRESS_NAME).exists()
+assert set(run["training_result"]) == {"found", "real", "yes", "right", "tested"} and run["training_result"]["tested"] >= 2
+assert "Training numbers: no finished training" in run["log"]
+
+FIXTURE_IMAGES = {"inte_chihuahua": 3, "chihuahua": 3}
+written = model_file.stat().st_mtime
+before, after = "2000-01-01T10:00:00+01:00", "2999-01-01T10:00:00+01:00"
+DONE = {"time": before, "images": FIXTURE_IMAGES, "tested": 2}
+COUNTS = {"found": 1, "real": 2, "yes": 1, "right": 3, "tested": 4}
+assert test_only.run_to_fill([DONE], written, FIXTURE_IMAGES)[0] == before
+assert test_only.run_to_fill([DONE, {"time": after, "kind": "test", "tested": 2}], written, FIXTURE_IMAGES)[0] == before
+assert test_only.run_to_fill([DONE, {"time": after, "error": "stopped"}], written, FIXTURE_IMAGES)[0] == before
+assert test_only.run_to_fill([{**DONE, "training_result": {"right": 3, "tested": 4}}], written, FIXTURE_IMAGES)[0] == before
+for runs, images, why in (([{**DONE, "training_result": COUNTS}], FIXTURE_IMAGES, "already has them"),
+                          ([{**DONE, "time": after}], FIXTURE_IMAGES, "was not saved by"),
+                          ([DONE, {"time": "2001-01-01T10:00:00+01:00", "error": "stopped"}], FIXTURE_IMAGES, "was not saved by"),
+                          ([DONE], {"inte_chihuahua": 3, "chihuahua": 4}, "images have changed"),
+                          ([{"time": before, "error": "stopped"}], FIXTURE_IMAGES, "no finished training")):
+    run_time, reason = test_only.run_to_fill(runs, written, images)
+    assert run_time is None and why in reason, reason
+
+kept = '{"time": "x", "found": 1}\r\n{broken\r\n'
+target = json.dumps(DONE, ensure_ascii=False)
+filled = test_only.with_training_result(kept + target + "\r\n" + kept, before, COUNTS)
+assert filled.startswith(kept) and filled.endswith(kept)
+assert json.loads(filled.splitlines()[2]) == {**DONE, "training_result": COUNTS}
+twice = test_only.with_training_result(f"{target}\n[1, 2]\n{target}\n", before, COUNTS).splitlines()
+assert "training_result" in json.loads(twice[0]) and twice[1] == "[1, 2]" and twice[2] == target
+
+train.log_lines.clear()
+test_only.fill_in(home / "missing" / "chihuahua.pt", written, FIXTURE_IMAGES, COUNTS)
+assert "could not update" in train.log_lines[-1][1]
+
+old_test = json.dumps({"time": "2000-01-02T10:00:00+01:00", "kind": "test", "found": 1, "real": 1, "yes": 1, "right": 2, "tested": 2})
+(home / "history.jsonl").write_bytes(f"{target}\r\n{old_test}\r\n".encode())
+test_only.main()
+lines = (home / "history.jsonl").read_bytes().split(b"\r\n")
+assert lines[1] == old_test.encode() and len(lines) == 4 and lines[3] == b""
+filled_run, measured = json.loads(lines[0]), json.loads(lines[2])
+assert filled_run == {**DONE, "training_result": measured["training_result"]}
+assert "Training numbers: added to the training from " + before in measured["log"]
+test_only.main()
+assert "already has them" in history()[-1]["log"]
+assert json.loads((home / "history.jsonl").read_bytes().split(b"\r\n")[0]) == filled_run
 
 
 def training_run(entry, save_progress):
@@ -116,4 +160,27 @@ train.recorded(model_file, training_run)
 run = history()[-1]
 assert run["log"] == "chihuahua: 3 bilder\nResultat på testbilder\nModellen sparad"
 assert run["logs"] == {"training": "chihuahua: 3 bilder\nModellen sparad", "test": "Resultat på testbilder"}
+
+from monitor.live import STOP_NAME, STOPPED
+
+before_stop = model_file.read_bytes()
+stop_request = home / STOP_NAME
+
+
+def stopped_midway(entry, save_progress):
+    save_progress(step=1, steps=2)
+    stop_request.write_text("")
+    save_progress(step=2, steps=2)
+    raise AssertionError("kept going after the stop request")
+
+
+try:
+    train.recorded(model_file, stopped_midway)
+    raise AssertionError("the stop request was ignored")
+except train.StoppedByUser as e:
+    assert str(e) == STOPPED
+run = history()[-1]
+assert run["error"] == STOPPED and "tested" not in run
+assert model_file.read_bytes() == before_stop
+assert not stop_request.exists() and not (home / train.PROGRESS_NAME).exists()
 print("OK")
