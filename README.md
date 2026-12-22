@@ -94,12 +94,17 @@ Each test prints `OK` when it passes. The game has its own test, which needs Nod
 node game/test_engine.js
 ```
 
-## Never push to main
+## Check a contribution
 
-Every change goes through a pull request. A hook in `.githooks/` stops any push to `main`. Turn it on once in every new clone:
+Use Python 3.12, Node.js 22, pnpm 10 and Gitleaks 8.30.1. After installing the Python requirements, run these commands once per clone. The hooks also run the existing pre-push check in `.githooks/`.
 
 ```powershell
-git config core.hooksPath .githooks
+node checks/install-tools.mjs
+node checks/hooks/turn-on.mjs
 ```
 
-To block it on GitHub as well, add a branch rule for `main` under **Settings → Rules → Rulesets** that requires a pull request.
+If an existing clone uses the previous setup, check `git config --local --get core.hooksPath`. Only if it prints `.githooks`, run `git config --local --unset core.hooksPath` and then `node checks/hooks/turn-on.mjs`. The new hooks call the original pre-push script first. Keep any other custom hook path until you have integrated those hooks.
+
+Run `node checks/check.mjs --fast` while editing. Run `node checks/check.mjs` after committing and before pushing. The full check tests the committed files in a temporary directory. Run `node checks/dashboard.mjs` to see the results.
+
+Open a pull request for every change. The limit is 400 added and removed code lines per pull request. Protect `main` under **Settings → Rules → Rulesets** by requiring a pull request, blocking force pushes and requiring **Code lines** and **Lint and tests**.

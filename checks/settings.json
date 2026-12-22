@@ -1,0 +1,26 @@
+{
+  "base": "origin/main",
+  "tools": [
+    "biome",
+    "ruff",
+    "pyright",
+    "ast-grep",
+    "gitleaks"
+  ],
+  "tests": {
+    "all": "node checks/run-test.mjs",
+    "file": [
+      "node",
+      "checks/run-test.mjs"
+    ]
+  },
+  "ownHooks": ".githooks",
+  "ownChecks": [
+    {
+      "name": "Project lint",
+      "command": "python -m lint.run_all"
+    }
+  ],
+  "screenshots": true,
+  "testFiles": "^(?!training/test_only\\.py$)(?:(?:.*/)?(?:test_[^/]+|[^/]+_test)\\.(?:py|[cm]?js)|.*\\.(?:test|spec)\\.[cm]?[jt]sx?)$"
+}

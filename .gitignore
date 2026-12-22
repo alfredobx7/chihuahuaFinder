@@ -8,3 +8,6 @@ monitor.key
 .claude/skills/LICENSE-ui-ux-pro-max
 .agents/skills/ui-ux-pro-max/
 .agents/skills/LICENSE-ui-ux-pro-max
+node_modules/
+.tools/
+.env
