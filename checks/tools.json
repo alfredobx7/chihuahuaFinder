@@ -1,0 +1,10 @@
+{
+  "npm": {
+    "@biomejs/biome": "2.6.11",
+    "pyright": "1.1.414",
+    "@ast-grep/cli": "0.51.4"
+  },
+  "python": {
+    "ruff": "0.17.8"
+  }
+}
